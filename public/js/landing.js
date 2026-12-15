@@ -344,8 +344,11 @@
       if (username.length < 3) {
         return showBox($('authFeedback'), 'El usuario debe tener al menos 3 caracteres.', 'error');
       }
-      if (password.length < 4) {
-        return showBox($('authFeedback'), 'La contraseña debe tener al menos 4 caracteres.', 'error');
+      if (password.length < 8) {
+        return showBox($('authFeedback'), 'La contraseña debe tener al menos 8 caracteres.', 'error');
+      }
+      if (serverUrl && !/^(wss?|https?):\/\//i.test(serverUrl)) {
+        return showBox($('authFeedback'), 'La URL de servidor personalizado debe empezar por ws://, wss://, http:// o https://.', 'error');
       }
       if (authMode === 'register' && password !== $('authPasswordConfirm').value) {
         return showBox($('authFeedback'), 'Las contraseñas no coinciden.', 'error');
@@ -396,6 +399,9 @@
       const currentPassword = $('curPassword').value;
       const newPassword = $('newPassword').value;
       const confirmNew = $('confirmNewPassword').value;
+      if (newPassword.length < 8) {
+        return showBox($('accountFeedback'), 'La nueva contraseña debe tener al menos 8 caracteres.', 'error');
+      }
       if (newPassword !== confirmNew) {
         return showBox($('accountFeedback'), 'La confirmación de nueva contraseña no coincide.', 'error');
       }
@@ -405,6 +411,9 @@
       });
       if (!res.ok) {
         return showBox($('accountFeedback'), res.data.error || 'No se pudo cambiar la contraseña.', 'error');
+      }
+      if (res.data && res.data.token && currentAccount) {
+        saveStoredSession(res.data.token, currentAccount.username, currentServer);
       }
       $('curPassword').value = '';
       $('newPassword').value = '';

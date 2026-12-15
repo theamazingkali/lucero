@@ -7,7 +7,7 @@ const { URL } = require('url');
 const { WebSocketServer } = require('ws');
 
 const logger = require('./src/logger');
-const { createDatabase } = require('./src/db');
+const { createDatabase, hashSessionToken } = require('./src/db');
 const { IpRateLimiter, TokenBucket } = require('./src/ratelimit');
 const { DuelManager } = require('./src/duel');
 const whitelist = require('./src/whitelist.json');
@@ -22,6 +22,9 @@ const ALLOWED_ORIGINS = new Set(
     .filter(Boolean)
 );
 const PUBLIC_DIR = path.resolve(__dirname, 'public');
+const PUBLIC_DIR_REAL = fs.realpathSync(PUBLIC_DIR);
+const ENABLE_HSTS = process.env.ENABLE_HSTS === '1' || process.env.ENABLE_HSTS === 'true';
+const MIN_PASSWORD_LEN = 8;
 const TICK_MS = 50;                      // 20 Hz fixed broadcast tick
 const HEARTBEAT_MS = 15_000;             // 15 s ping/pong ghost detection
 const BACKUP_MS = 6 * 60 * 60 * 1000;    // 6 h hot SQLite backup
@@ -54,7 +57,20 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
 };
 
-const CSP_HEADER = [
+const CSP_STRICT = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' ws: wss:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const CSP_GAME = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
@@ -63,18 +79,32 @@ const CSP_HEADER = [
   "connect-src 'self' ws: wss:",
   "object-src 'none'",
   "base-uri 'self'",
+  "form-action 'self'",
   "frame-ancestors 'self'",
 ].join('; ');
 
-const SECURITY_HEADERS = {
+const BASE_SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'SAMEORIGIN',
   'Referrer-Policy': 'no-referrer',
   'X-DNS-Prefetch-Control': 'off',
+  'X-Permitted-Cross-Domain-Policies': 'none',
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
-  'Content-Security-Policy': CSP_HEADER,
 };
+
+function getSecurityHeaders(req, { csp = CSP_STRICT, frameOptions = 'SAMEORIGIN' } = {}) {
+  const h = {
+    ...BASE_SECURITY_HEADERS,
+    'X-Frame-Options': frameOptions,
+    'Content-Security-Policy': csp,
+  };
+  const forwardedProto = TRUST_PROXY ? String(req?.headers?.['x-forwarded-proto'] || '').toLowerCase() : '';
+  if (ENABLE_HSTS || forwardedProto === 'https') {
+    h['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+  }
+  return h;
+}
 
 const db = createDatabase({
   dataDir: process.env.DATA_DIR || path.join(__dirname, 'data'),
@@ -87,6 +117,18 @@ const saveRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 60 })
 const guildRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 15 });
 const accountRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 30 });
 const accountSecurityRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 5 });
+const accountLoginLimiter = new IpRateLimiter({ windowMs: 15 * 60_000, maxRequests: 10 });
+const publicReadRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 60 });
+const ALL_RATE_LIMITERS = [
+  authRateLimiter,
+  logoutRateLimiter,
+  saveRateLimiter,
+  guildRateLimiter,
+  accountRateLimiter,
+  accountSecurityRateLimiter,
+  accountLoginLimiter,
+  publicReadRateLimiter,
+];
 const wsConnByIp = new Map();
 const pendingSocialInvites = new Map(); // `${fromId}->${targetId}` -> { actionId, sceneId, expiresAt }
 const players = new Map();
@@ -121,7 +163,7 @@ function getClientIp(req) {
   return req.socket?.remoteAddress || 'unknown';
 }
 
-function isAllowedWsOrigin(req) {
+function isAllowedOrigin(req) {
   const origin = req.headers.origin;
   if (!origin) return true; // Non-browser clients / native tools / automated tests
   let parsedOrigin;
@@ -186,14 +228,38 @@ function readJsonBody(req) {
   });
 }
 
-function sendHttpJson(res, statusCode, obj, extraHeaders = {}) {
+function isJsonRequest(req) {
+  const ct = String(req.headers['content-type'] || '').toLowerCase();
+  if (!ct) {
+    const len = Number(req.headers['content-length'] || 0);
+    return len === 0;
+  }
+  return ct.includes('application/json');
+}
+
+function sendHttpJson(res, statusCode, obj, extraHeaders = {}, req = null) {
   res.writeHead(statusCode, {
-    ...SECURITY_HEADERS,
+    ...getSecurityHeaders(req, { csp: CSP_STRICT, frameOptions: 'SAMEORIGIN' }),
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     ...extraHeaders,
   });
   res.end(JSON.stringify(obj));
+}
+
+function disconnectUserSockets(userId, { onlySessionHash = null, exceptSessionHash = null, reason = 'Session revoked' } = {}) {
+  let closed = 0;
+  for (const [oldId, oldPlayer] of Array.from(players.entries())) {
+    if (userId !== null && oldPlayer.userId !== userId) continue;
+    if (onlySessionHash && oldPlayer.sessionHash !== onlySessionHash) continue;
+    if (exceptSessionHash && oldPlayer.sessionHash === exceptSessionHash) continue;
+    duelManager.handleDisconnect(oldId);
+    players.delete(oldId);
+    broadcastAll({ type: 'player_leave', id: oldId }, oldId);
+    try { oldPlayer.ws.close(4001, reason); } catch {}
+    closed++;
+  }
+  return closed;
 }
 
 function publicPlayer(p) {
@@ -248,21 +314,22 @@ function countActiveScenes() {
 
 const duelManager = new DuelManager({ db, broadcastScene, sendJSON });
 
-function serveStaticFile(reqPath, res) {
+function serveStaticFile(req, reqPath, res) {
   let decodedPath;
   try {
     decodedPath = decodeURIComponent(reqPath);
   } catch {
-    res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(400, { ...getSecurityHeaders(req), 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Bad request');
     return;
   }
   if (decodedPath.includes('\0')) {
-    res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(403, { ...getSecurityHeaders(req), 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');
     return;
   }
 
+  const isGamePage = decodedPath === '/play' || decodedPath === '/play/' || decodedPath === '/play.html';
   const cleanRel = decodedPath === '/'
     ? 'index.html'
     : (decodedPath === '/play' || decodedPath === '/play/')
@@ -270,34 +337,50 @@ function serveStaticFile(reqPath, res) {
       : decodedPath.replace(/^\/+/, '');
   const resolved = path.resolve(PUBLIC_DIR, cleanRel);
   if (resolved !== PUBLIC_DIR && !resolved.startsWith(PUBLIC_DIR + path.sep)) {
-    res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(403, { ...getSecurityHeaders(req), 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');
     return;
   }
 
-  fs.stat(resolved, (statErr, stat) => {
-    if (statErr || !stat.isFile()) {
-      res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
+  fs.realpath(resolved, (realErr, realResolved) => {
+    if (realErr) {
+      res.writeHead(404, { ...getSecurityHeaders(req), 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not found');
       return;
     }
-    const ext = path.extname(resolved).toLowerCase();
-    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    const isImmutableAsset = decodedPath.startsWith('/assets/') && ext !== '.json';
-    const cacheControl = isImmutableAsset ? 'public, max-age=31536000, immutable' : 'no-cache';
+    if (realResolved !== PUBLIC_DIR_REAL && !realResolved.startsWith(PUBLIC_DIR_REAL + path.sep)) {
+      res.writeHead(403, { ...getSecurityHeaders(req), 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Forbidden');
+      return;
+    }
+    fs.stat(realResolved, (statErr, stat) => {
+      if (statErr || !stat.isFile()) {
+        res.writeHead(404, { ...getSecurityHeaders(req), 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not found');
+        return;
+      }
+      const ext = path.extname(realResolved).toLowerCase();
+      const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+      const isImmutableAsset = decodedPath.startsWith('/assets/') && ext !== '.json';
+      const cacheControl = isImmutableAsset ? 'public, max-age=31536000, immutable' : 'no-cache';
+      const secHeaders = getSecurityHeaders(req, {
+        csp: isGamePage ? CSP_GAME : CSP_STRICT,
+        frameOptions: isGamePage ? 'SAMEORIGIN' : 'DENY',
+      });
 
-    res.writeHead(200, {
-      ...SECURITY_HEADERS,
-      'Content-Type': contentType,
-      'Cache-Control': cacheControl,
-      'Content-Length': stat.size,
+      res.writeHead(200, {
+        ...secHeaders,
+        'Content-Type': contentType,
+        'Cache-Control': cacheControl,
+        'Content-Length': stat.size,
+      });
+      const stream = fs.createReadStream(realResolved);
+      stream.on('error', () => {
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+      });
+      stream.pipe(res);
     });
-    const stream = fs.createReadStream(resolved);
-    stream.on('error', () => {
-      if (!res.headersSent) res.writeHead(500);
-      res.end();
-    });
-    stream.pipe(res);
   });
 }
 
@@ -327,8 +410,23 @@ const server = http.createServer(async (req, res) => {
     });
   }
 
+  if (req.method === 'POST' && pathname.startsWith('/api/')) {
+    if (!isAllowedOrigin(req)) {
+      logger.warn('http_origin_rejected', { origin: req.headers.origin, host: req.headers.host, pathname });
+      return sendHttpJson(res, 403, { error: 'Origen no permitido.' }, {}, req);
+    }
+    if (!isJsonRequest(req)) {
+      return sendHttpJson(res, 415, { error: 'Content-Type application/json requerido.' }, {}, req);
+    }
+  }
+
   if (req.method === 'GET' && pathname === '/api/guilds') {
-    return sendHttpJson(res, 200, { ok: true, guilds: db.listGuilds() });
+    const ip = getClientIp(req);
+    const rl = publicReadRateLimiter.check(ip);
+    if (!rl.allowed) {
+      return sendHttpJson(res, 429, { error: 'Demasiadas consultas.' }, { 'Retry-After': String(rl.retryAfterSec) }, req);
+    }
+    return sendHttpJson(res, 200, { ok: true, guilds: db.listGuilds() }, {}, req);
   }
 
   if (req.method === 'POST' && (pathname === '/api/register' || pathname === '/api/login')) {
@@ -361,8 +459,8 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === '/api/register') {
       if (key.length < 3) return sendHttpJson(res, 400, { error: 'El usuario debe tener al menos 3 caracteres.' });
-      if (rawPass.length < 4) {
-        return sendHttpJson(res, 400, { error: 'La contraseña debe tener al menos 4 caracteres.' });
+      if (rawPass.length < MIN_PASSWORD_LEN) {
+        return sendHttpJson(res, 400, { error: `La contraseña debe tener al menos ${MIN_PASSWORD_LEN} caracteres.` });
       }
       let result;
       try {
@@ -376,10 +474,23 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/login') {
+      if (key) {
+        const accRl = accountLoginLimiter.check('acct:' + key);
+        if (!accRl.allowed) {
+          logger.warn('account_login_locked', { usernameKey: key, ip });
+          return sendHttpJson(
+            res,
+            429,
+            { error: 'Cuenta temporalmente bloqueada por demasiados intentos. Espera unos minutos.' },
+            { 'Retry-After': String(accRl.retryAfterSec) },
+            req
+          );
+        }
+      }
       const result = await db.loginUser(key, rawPass);
-      if (!result.ok) return sendHttpJson(res, result.status || 401, { error: result.error });
+      if (!result.ok) return sendHttpJson(res, result.status || 401, { error: result.error }, {}, req);
       logger.info('user_logged_in', { userId: result.userId, username: result.username });
-      return sendHttpJson(res, 200, { ok: true, username: result.username, token: result.token, save: result.save });
+      return sendHttpJson(res, 200, { ok: true, username: result.username, token: result.token, save: result.save }, {}, req);
     }
   }
 
@@ -396,10 +507,14 @@ const server = http.createServer(async (req, res) => {
       const session = db.verifySession(token);
       if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
       const revoked = db.revokeAllUserSessions(session.user_id);
-      logger.info('user_logged_out_all', { userId: session.user_id, revoked });
-      return sendHttpJson(res, 200, { ok: true, revoked });
+      const disconnected = disconnectUserSockets(session.user_id, { reason: 'Logged out from all devices' });
+      logger.info('user_logged_out_all', { userId: session.user_id, revoked, disconnected });
+      return sendHttpJson(res, 200, { ok: true, revoked, disconnected });
     }
-    if (token) db.revokeSession(token);
+    if (token) {
+      db.revokeSession(token);
+      disconnectUserSockets(null, { onlySessionHash: hashSessionToken(token), reason: 'Logged out' });
+    }
     return sendHttpJson(res, 200, { ok: true });
   }
 
@@ -473,16 +588,17 @@ const server = http.createServer(async (req, res) => {
 
     const currentPassword = String(body.currentPassword || '');
     const newPassword = String(body.newPassword || '');
-    if (newPassword.length < 4) {
-      return sendHttpJson(res, 400, { error: 'La nueva contraseña debe tener al menos 4 caracteres.' });
+    if (newPassword.length < MIN_PASSWORD_LEN) {
+      return sendHttpJson(res, 400, { error: `La nueva contraseña debe tener al menos ${MIN_PASSWORD_LEN} caracteres.` });
     }
     if (Buffer.byteLength(newPassword, 'utf8') > MAX_PASSWORD_BYTES || Buffer.byteLength(currentPassword, 'utf8') > MAX_PASSWORD_BYTES) {
       return sendHttpJson(res, 400, { error: `La contraseña no puede exceder ${MAX_PASSWORD_BYTES} bytes.` });
     }
-    const result = await db.changePassword(session.user_id, currentPassword, newPassword, token);
+    const result = await db.changePassword(session.user_id, currentPassword, newPassword);
     if (!result.ok) return sendHttpJson(res, result.status || 400, { error: result.error });
-    logger.info('account_password_changed', { userId: session.user_id, revokedOthers: result.revokedOthers });
-    return sendHttpJson(res, 200, { ok: true, revokedOthers: result.revokedOthers });
+    const disconnected = disconnectUserSockets(session.user_id, { reason: 'Password changed' });
+    logger.info('account_password_changed', { userId: session.user_id, revokedOthers: result.revokedOthers, disconnected });
+    return sendHttpJson(res, 200, { ok: true, token: result.token, revokedOthers: result.revokedOthers, disconnected });
   }
 
   if (req.method === 'POST' && pathname === '/api/account/delete') {
@@ -506,14 +622,7 @@ const server = http.createServer(async (req, res) => {
     const result = await db.deleteAccount(session.user_id, password);
     if (!result.ok) return sendHttpJson(res, result.status || 400, { error: result.error });
 
-    for (const [oldId, oldPlayer] of players.entries()) {
-      if (oldPlayer.userId === session.user_id) {
-        duelManager.handleDisconnect(oldId);
-        players.delete(oldId);
-        broadcastAll({ type: 'player_leave', id: oldId }, oldId);
-        try { oldPlayer.ws.close(1000, 'Account deleted'); } catch {}
-      }
-    }
+    disconnectUserSockets(session.user_id, { reason: 'Account deleted' });
     logger.info('account_deleted', { userId: session.user_id, username: result.username });
     return sendHttpJson(res, 200, { ok: true });
   }
@@ -582,10 +691,10 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'GET') {
-    return serveStaticFile(pathname, res);
+    return serveStaticFile(req, pathname, res);
   }
 
-  res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
+  res.writeHead(404, { ...getSecurityHeaders(req), 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Not found');
 });
 
@@ -603,7 +712,7 @@ const wss = new WebSocketServer({
       logger.warn('ws_global_limit_exceeded', { total: wss.clients.size });
       return cb(false, 503, 'Server at capacity');
     }
-    if (!isAllowedWsOrigin(req)) {
+    if (!isAllowedOrigin(req)) {
       logger.warn('ws_origin_rejected', { origin: req.headers.origin, host: req.headers.host });
       return cb(false, 403, 'Forbidden origin');
     }
@@ -694,6 +803,7 @@ wss.on('connection', (ws, req) => {
         id,
         ws,
         userId: session ? session.user_id : null,
+        sessionHash: session ? hashSessionToken(msg.token) : null,
         authenticated: Boolean(session),
         username,
         character,
@@ -933,10 +1043,7 @@ const tickTimer = setInterval(() => {
 // 15 s heartbeat, rate-limiter cleanup & periodic session pruning
 const heartbeatTimer = setInterval(() => {
   const now = Date.now();
-  authRateLimiter.cleanup();
-  logoutRateLimiter.cleanup();
-  saveRateLimiter.cleanup();
-  guildRateLimiter.cleanup();
+  for (const rl of ALL_RATE_LIMITERS) rl.cleanup();
   for (const [key, inv] of pendingSocialInvites.entries()) {
     if (inv.expiresAt <= now) pendingSocialInvites.delete(key);
   }

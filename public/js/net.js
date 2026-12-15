@@ -24,10 +24,21 @@ const net = {
       if (!this.canAutoConnect()) return '';
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       u = `${proto}//${location.host}`;
+    } else if (/^https?:\/\//i.test(u)) {
+      u = u.replace(/^http/i, 'ws');
     } else if (!/^wss?:\/\//i.test(u)) {
       u = 'wss://' + u;
     }
     return u;
+  },
+
+  isSameOriginWs(wsUrl) {
+    try {
+      const parsed = new URL(wsUrl);
+      return Boolean(location.host) && parsed.host.toLowerCase() === location.host.toLowerCase();
+    } catch {
+      return false;
+    }
   },
 
   connect(customUrl = '') {
@@ -52,7 +63,7 @@ const net = {
           x: game.player.x,
           y: game.player.y,
           outfit: game.wardrobe?.outfit || 'default',
-          token: game.authToken || undefined
+          token: (game.authToken && this.isSameOriginWs(this.serverUrl)) ? game.authToken : undefined
         }));
         addChatMessage('', 'Conectado al servidor del valle.', true);
         updateHUD();

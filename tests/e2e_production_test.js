@@ -82,6 +82,11 @@ async function waitForMsg(msgs, predicate, timeoutMs = 2500) {
   assert.strictEqual(landingRes.status, 200);
   assert(landingRes.text.length < 70_000, `landing index.html too large: ${landingRes.text.length}`);
   assert(landingRes.text.includes('/js/landing.js') && landingRes.text.includes('href="/play"'));
+  const landingCsp = landingRes.headers.get('content-security-policy') || '';
+  assert(landingCsp.includes("script-src 'self';"), `Landing CSP must forbid unsafe-inline/CDNs: ${landingCsp}`);
+  assert(landingCsp.includes("frame-ancestors 'none'"), `Landing CSP missing frame-ancestors none: ${landingCsp}`);
+  assert.strictEqual(landingRes.headers.get('x-frame-options'), 'DENY');
+  assert.strictEqual(landingRes.headers.get('x-permitted-cross-domain-policies'), 'none');
 
   const playRes = await httpReq('/play');
   assert.strictEqual(playRes.status, 200);
@@ -119,6 +124,29 @@ async function waitForMsg(msgs, predicate, timeoutMs = 2500) {
   }
   assert.strictEqual(cswshRejected, true, 'Cross-origin WebSocket upgrade was not rejected!');
   console.log('✓ WS Security: CSWSH cross-origin upgrade rejected (403) OK');
+
+  // === HTTP Origin CSRF & Content-Type & Password Policy Guards ===
+  const csrfOrigin = await httpReq('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+    body: JSON.stringify({ username: 'Alice', password: 'secret123' }),
+  });
+  assert.strictEqual(csrfOrigin.status, 403, `Cross-origin POST /api/login must return 403, got ${csrfOrigin.status}`);
+
+  const wrongCt = await httpReq('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: '{"username":"Alice","password":"secret123"}',
+  });
+  assert.strictEqual(wrongCt.status, 415, `Non-JSON Content-Type on POST /api/login must return 415, got ${wrongCt.status}`);
+
+  const weakPass = await httpReq('/api/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'WeakUser', password: '123456' }),
+  });
+  assert.strictEqual(weakPass.status, 400, `Weak <8 char password must return 400, got ${weakPass.status}`);
+  console.log('✓ HTTP Hardening: Cross-origin POST (403), non-JSON Content-Type (415) & >=8 char password policy OK');
 
   // === FRONT 1 & 2: Register (async bcrypt), password cap, hashed session at rest, save validation, Guilds ===
   const longPass = await httpReq('/api/register', {
@@ -318,12 +346,19 @@ async function waitForMsg(msgs, predicate, timeoutMs = 2500) {
     body: JSON.stringify({ username: 'Bob', password: 'secret456' }),
   });
   assert.strictEqual(loginBob2.status, 200);
+  const bobClosedPromise = new Promise(resolve => {
+    if (c2.ws.readyState >= 2) return resolve(true);
+    c2.ws.once('close', (code) => resolve(code));
+  });
   const logoutAllRes = await httpReq('/api/logout-all', {
     method: 'POST',
     headers: { Authorization: `Bearer ${loginBob2.json.token}` },
   });
   assert.strictEqual(logoutAllRes.status, 200);
   assert(logoutAllRes.json.revoked >= 2, `Expected >=2 sessions revoked, got ${logoutAllRes.json.revoked}`);
+  assert(logoutAllRes.json.disconnected >= 1, `Expected live Bob WS socket disconnected, got ${logoutAllRes.json.disconnected}`);
+  const bobCloseCode = await Promise.race([bobClosedPromise, sleep(1500).then(() => 'timeout')]);
+  assert.notStrictEqual(bobCloseCode, 'timeout', 'Live WS socket for Bob was not closed after logout-all!');
 
   const saveAfterLogout1 = await httpReq('/api/save', {
     method: 'POST',
@@ -365,20 +400,45 @@ async function waitForMsg(msgs, predicate, timeoutMs = 2500) {
   });
   assert.strictEqual(badPwdChange.status, 401);
 
+  // Verify sessions.username_key stayed in sync after rename to AliceFaro
+  const checkRenameDb = new Database(path.join(TMP_DATA, 'lucero.db'), { readonly: true });
+  const renamedSessRow = checkRenameDb.prepare('SELECT username_key FROM sessions WHERE token = ?').get(hashSessionToken(regAlice.json.token));
+  checkRenameDb.close();
+  assert.strictEqual(renamedSessRow.username_key, 'alicefaro', 'sessions.username_key not updated on profile rename!');
+
+  const aliceClosedPromise = new Promise(resolve => {
+    if (c1.ws.readyState >= 2) return resolve(true);
+    c1.ws.once('close', (code) => resolve(code));
+  });
   const okPwdChange = await httpReq('/api/account/password', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regAlice.json.token}` },
     body: JSON.stringify({ currentPassword: 'secret123', newPassword: 'newSecret999' }),
   });
   assert.strictEqual(okPwdChange.status, 200);
+  assert(okPwdChange.json.token && okPwdChange.json.token !== regAlice.json.token, 'Password change did not rotate session token!');
+  const aliceCloseCode = await Promise.race([aliceClosedPromise, sleep(1500).then(() => 'timeout')]);
+  assert.notStrictEqual(aliceCloseCode, 'timeout', 'Live WS socket for Alice was not closed after password change!');
+
+  // Old token must now be rejected (401)
+  const oldTokRes = await httpReq('/api/account', {
+    headers: { Authorization: `Bearer ${regAlice.json.token}` },
+  });
+  assert.strictEqual(oldTokRes.status, 401, 'Old pre-rotation token still accepted after password change!');
+
+  // Reconnect Alice with rotated token so SIGTERM test still receives server_restarting
+  const c1New = await connectWs(`${WS_BASE}/`);
+  c1New.ws.send(JSON.stringify({ type: 'join', token: okPwdChange.json.token, username: 'AliceFaro', character: 'marina', sceneId: 'town', x: 50, y: 59 }));
+  const w1New = await waitForMsg(c1New.msgs, m => m.type === 'welcome');
+  assert.strictEqual(w1New.authenticated, true);
 
   const badDelete = await httpReq('/api/account/delete', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regAlice.json.token}` },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${okPwdChange.json.token}` },
     body: JSON.stringify({ password: 'secret123' }),
   });
   assert.strictEqual(badDelete.status, 401, 'Old password should be rejected after password change');
-  console.log('✓ Account Portal: GET /api/account, profile rename/char swap & password change OK');
+  console.log('✓ Account Portal: GET /api/account, rename session sync, password rotation & live WS kick OK');
 
   // === FRONT 3: IP Rate Limiting + X-Forwarded-For Spoofing Blocked ===
   for (let i = 0; i < 2; i++) {
@@ -400,7 +460,7 @@ async function waitForMsg(msgs, predicate, timeoutMs = 2500) {
   // === FRONT 5: Graceful SIGTERM Shutdown -> server_restarting + clean exit 0 ===
   const exitPromise = new Promise(resolve => child.on('exit', code => resolve(code)));
   child.kill('SIGTERM');
-  const restartMsg = await waitForMsg(c1.msgs, m => m.type === 'server_restarting');
+  const restartMsg = await waitForMsg(c1New.msgs, m => m.type === 'server_restarting');
   assert.strictEqual(restartMsg.reconnectMs, 3000);
   const exitCode = await exitPromise;
   assert.strictEqual(exitCode, 0, `Expected exit 0, got ${exitCode}`);

@@ -128,6 +128,7 @@ function createDatabase(options = {}) {
     upgradePassword: db.prepare('UPDATE users SET password_hash = ?, legacy_salt = NULL WHERE id = ?'),
     touchLastSaved: db.prepare('UPDATE users SET last_saved = ? WHERE id = ?'),
     updateUsername: db.prepare('UPDATE users SET username_key = ?, username = ? WHERE id = ?'),
+    updateSessionUsernameKey: db.prepare('UPDATE sessions SET username_key = ? WHERE user_id = ?'),
     deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
     listUserSessions: db.prepare(`
       SELECT token, created_at, expires_at
@@ -501,6 +502,7 @@ function createDatabase(options = {}) {
       nextUsername = username;
       nextKey = usernameKey;
       stmts.updateUsername.run(nextKey, nextUsername, userId);
+      stmts.updateSessionUsernameKey.run(nextKey, userId);
     }
 
     const ch = stmts.getCharByUserId.get(userId);
@@ -535,18 +537,24 @@ function createDatabase(options = {}) {
     return bcrypt.compare(String(password), user.password_hash);
   }
 
-  async function changePassword(userId, currentPassword, newPassword, currentRawToken = '') {
+  const rotatePasswordTx = db.transaction((userId, usernameKey, newHash) => {
+    stmts.upgradePassword.run(newHash, userId);
+    const revokedTotal = stmts.deleteAllUserSessions.run(userId).changes;
+    const newToken = createSession(userId, usernameKey);
+    return { newToken, revokedOthers: Math.max(0, revokedTotal - 1) };
+  });
+
+  async function changePassword(userId, currentPassword, newPassword) {
     const user = stmts.getUserById.get(userId);
     if (!user) return { ok: false, status: 404, error: 'Cuenta no encontrada.' };
+    if (String(newPassword) === String(currentPassword)) {
+      return { ok: false, status: 400, error: 'La nueva contraseña debe ser diferente a la actual.' };
+    }
     const valid = await verifyUserPassword(user, currentPassword);
     if (!valid) return { ok: false, status: 401, error: 'La contraseña actual es incorrecta.' };
     const newHash = await bcrypt.hash(String(newPassword), BCRYPT_ROUNDS);
-    stmts.upgradePassword.run(newHash, userId);
-    let revokedOthers = 0;
-    if (currentRawToken) {
-      revokedOthers = stmts.deleteOtherUserSessions.run(userId, hashSessionToken(currentRawToken)).changes;
-    }
-    return { ok: true, revokedOthers };
+    const { newToken, revokedOthers } = rotatePasswordTx(userId, user.username_key, newHash);
+    return { ok: true, token: newToken, revokedOthers };
   }
 
   async function deleteAccount(userId, password) {
