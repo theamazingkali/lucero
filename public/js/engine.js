@@ -1718,18 +1718,18 @@ const rainSplashes = [];
 // === CICLO HORARIO FINO DE 24 HORAS CON ILUMINACIÓN GRADUAL CONTINUA ===
 const DAY_LIGHTING_KEYFRAMES = [
   // h: hora (0..24), mode: variante visual en caché, tint: iluminación continua de sprites, ganancias dinámicas
-  { h: 0.00,  mode: 'night',     mulR: 118, mulG: 136, mulB: 188, addR: 26,  addG: 44,  addB: 96,  addA: 0.34, lampGain: 1.00, fireflyGain: 1.00, nightFactor: 1.00 },
-  { h: 4.00,  mode: 'night',     mulR: 118, mulG: 136, mulB: 188, addR: 26,  addG: 44,  addB: 96,  addA: 0.34, lampGain: 1.00, fireflyGain: 0.90, nightFactor: 1.00 },
-  { h: 5.15,  mode: 'predawn',   mulR: 158, mulG: 156, mulB: 204, addR: 72,  addG: 66,  addB: 122, addA: 0.24, lampGain: 0.72, fireflyGain: 0.32, nightFactor: 0.70 },
+  { h: 0.00,  mode: 'night',     mulR: 158, mulG: 170, mulB: 210, addR: 22,  addG: 36,  addB: 76,  addA: 0.22, lampGain: 1.00, fireflyGain: 1.00, nightFactor: 1.00 },
+  { h: 4.00,  mode: 'night',     mulR: 158, mulG: 170, mulB: 210, addR: 22,  addG: 36,  addB: 76,  addA: 0.22, lampGain: 1.00, fireflyGain: 0.90, nightFactor: 1.00 },
+  { h: 5.15,  mode: 'predawn',   mulR: 182, mulG: 180, mulB: 216, addR: 54,  addG: 52,  addB: 98,  addA: 0.16, lampGain: 0.72, fireflyGain: 0.32, nightFactor: 0.70 },
   { h: 6.35,  mode: 'dawn',      mulR: 238, mulG: 208, mulB: 196, addR: 244, addG: 162, addB: 120, addA: 0.16, lampGain: 0.18, fireflyGain: 0.00, nightFactor: 0.18 },
   { h: 8.50,  mode: 'morning',   mulR: 252, mulG: 246, mulB: 238, addR: 255, addG: 224, addB: 185, addA: 0.11, lampGain: 0.00, fireflyGain: 0.00, nightFactor: 0.00 },
   { h: 11.50, mode: 'noon',      mulR: 255, mulG: 255, mulB: 255, addR: 255, addG: 255, addB: 255, addA: 0.00, lampGain: 0.00, fireflyGain: 0.00, nightFactor: 0.00 },
   { h: 15.00, mode: 'noon',      mulR: 255, mulG: 255, mulB: 255, addR: 255, addG: 255, addB: 255, addA: 0.00, lampGain: 0.00, fireflyGain: 0.00, nightFactor: 0.00 },
   { h: 16.75, mode: 'afternoon', mulR: 252, mulG: 232, mulB: 198, addR: 252, addG: 188, addB: 108, addA: 0.13, lampGain: 0.00, fireflyGain: 0.00, nightFactor: 0.04 },
   { h: 18.35, mode: 'sunset',    mulR: 246, mulG: 196, mulB: 152, addR: 232, addG: 124, addB: 62,  addA: 0.22, lampGain: 0.38, fireflyGain: 0.05, nightFactor: 0.28 },
-  { h: 19.85, mode: 'dusk',      mulR: 168, mulG: 162, mulB: 206, addR: 78,  addG: 64,  addB: 132, addA: 0.28, lampGain: 0.80, fireflyGain: 0.55, nightFactor: 0.72 },
-  { h: 21.25, mode: 'night',     mulR: 118, mulG: 136, mulB: 188, addR: 26,  addG: 44,  addB: 96,  addA: 0.34, lampGain: 1.00, fireflyGain: 1.00, nightFactor: 1.00 },
-  { h: 24.00, mode: 'night',     mulR: 118, mulG: 136, mulB: 188, addR: 26,  addG: 44,  addB: 96,  addA: 0.34, lampGain: 1.00, fireflyGain: 1.00, nightFactor: 1.00 },
+  { h: 19.85, mode: 'dusk',      mulR: 188, mulG: 182, mulB: 218, addR: 58,  addG: 50,  addB: 106, addA: 0.18, lampGain: 0.80, fireflyGain: 0.55, nightFactor: 0.72 },
+  { h: 21.25, mode: 'night',     mulR: 158, mulG: 170, mulB: 210, addR: 22,  addG: 36,  addB: 76,  addA: 0.22, lampGain: 1.00, fireflyGain: 1.00, nightFactor: 1.00 },
+  { h: 24.00, mode: 'night',     mulR: 158, mulG: 170, mulB: 210, addR: 22,  addG: 36,  addB: 76,  addA: 0.22, lampGain: 1.00, fireflyGain: 1.00, nightFactor: 1.00 },
 ];
 
 function smoothstep01(t) {
