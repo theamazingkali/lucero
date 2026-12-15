@@ -2548,15 +2548,19 @@ function draw() {
     }
     if (sceneDummy.hits > 0 && sceneDummy.comboTimer > 0) {
       const label = sceneDummy.hits + ' HIT';
-      ctx.font = 'bold 7px monospace';
-      ctx.textAlign = 'center';
+      const pop = 1 + Math.min(0.28, (sceneDummy.recoil || 0) * 0.45);
       const tx = Math.round(sceneDummy.x * S);
       const ty = dyPx + 4 - Math.round((sceneDummy.recoil || 0) * 6);
+      ctx.save();
+      ctx.translate(tx, ty);
+      ctx.scale(pop, pop);
+      ctx.font = 'bold 7px monospace';
+      ctx.textAlign = 'center';
       ctx.fillStyle = '#24150b';
-      ctx.fillRect(tx - 15, ty - 7, 30, 9);
+      ctx.fillRect(-15, -7, 30, 9);
       ctx.fillStyle = sceneDummy.hits >= 5 ? '#f59e0b' : '#fef08a';
-      ctx.fillText(label, tx, ty);
-      ctx.textAlign = 'left';
+      ctx.fillText(label, 0, 0);
+      ctx.restore();
     }
   }
 
