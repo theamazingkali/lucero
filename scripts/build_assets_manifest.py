@@ -34,7 +34,7 @@ for category in ("chars", "scenes", "world"):
             "hash": digest,
             "bytes": len(raw),
         }
-        if category == "scenes":
+        if category == "scenes" and not key.endswith("_night"):
             manifest["scenes"].append(key)
 
 manifest["scenes"].sort()
