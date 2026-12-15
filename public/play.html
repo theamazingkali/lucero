@@ -16,9 +16,9 @@
     --wood-dark: #442a18;
     --wood-mid: #6b4426;
     --wood-light: #93643d;
-    --brass: #dfa948;
-    --brass-hi: #f8d98c;
-    --brass-lo: #9c6b21;
+    --brass: #b88a44;
+    --brass-hi: #dec07c;
+    --brass-lo: #7d5924;
     --parchment: #f3e3c3;
     --parchment-hi: #fbf1da;
     --parchment-lo: #dcc59a;
@@ -38,7 +38,7 @@
   .pixel-font { font-family: 'Pixelify Sans', ui-monospace, monospace; letter-spacing: 0.015em; }
 
   /* 16-bit Pixel SVG Icons */
-  .px-ico { display: inline-block; width: 14px; height: 14px; vertical-align: middle; image-rendering: pixelated; shape-rendering: crispEdges; flex-shrink: 0; }
+  .px-ico { display: inline-block; width: 12px; height: 12px; vertical-align: middle; image-rendering: pixelated; shape-rendering: crispEdges; flex-shrink: 0; }
   .px-ico-sm { width: 12px; height: 12px; }
 
   /* Pergamino enmarcado en madera tallada y remaches de latón (modales y diálogos) */
@@ -79,16 +79,14 @@
 
   /* Placa de madera tallada para el HUD superior y barra de estado */
   .wood-plaque {
-    background-color: var(--wood-dark);
-    background-image: linear-gradient(180deg, #563620 0%, #442a18 55%, #372112 100%);
-    color: #fbf0d8;
+    background-color: #3a2415;
+    color: #efe1c4;
     border: 2px solid var(--brass);
     border-radius: 0;
     box-shadow:
-      inset 0 1px 0 0 var(--wood-light),
-      inset 0 -2px 0 0 #2b190d,
-      0 0 0 2px var(--wood-ink),
-      0 4px 0 0 rgba(22, 12, 6, 0.42);
+      inset 0 2px 0 0 #593a22,
+      inset 0 -2px 0 0 #26160b,
+      0 0 0 2px var(--wood-ink);
     image-rendering: pixelated;
   }
 
@@ -118,15 +116,14 @@
 
   /* Botones del HUD en madera tallada y latón */
   .hud-btn {
-    background-color: #5a3820;
-    color: #fbf0d8;
+    background-color: #462c1a;
+    color: #efe1c4;
     border: 2px solid var(--brass);
     border-radius: 0;
     box-shadow:
-      inset 0 2px 0 0 #7e5332,
-      inset 0 -2px 0 0 #382112,
-      0 0 0 2px var(--wood-ink),
-      0 3px 0 0 rgba(22, 12, 6, 0.4);
+      inset 0 2px 0 0 #664228,
+      inset 0 -2px 0 0 #2b190d,
+      0 0 0 2px var(--wood-ink);
     font-family: 'Pixelify Sans', ui-monospace, monospace;
     transition: background-color 0.08s, transform 0.06s;
     cursor: pointer;
@@ -290,17 +287,17 @@
     color: #f8d98c;
   }
   .hud-btn.is-active {
-    background-color: #b84e24;
-    border-color: #f8d98c;
-    color: #fffaf0;
-    box-shadow: inset 0 2px 0 0 #e68850, inset 0 -2px 0 0 #7a2f12, 0 0 0 2px var(--wood-ink), 0 0 8px rgba(248, 217, 140, 0.45);
+    background-color: #8f3d1e;
+    border-color: var(--brass-hi);
+    color: #fbf0d8;
+    box-shadow: inset 0 2px 0 0 #b85830, inset 0 -2px 0 0 #5c2410, 0 0 0 2px var(--wood-ink);
   }
   .vital-track {
-    width: 52px; height: 10px;
+    width: 48px; height: 8px;
   }
   .vital-track.is-low {
-    border-color: #ef4444;
-    box-shadow: 0 0 6px rgba(239, 68, 68, 0.55);
+    border-color: #c83e32;
+    box-shadow: 0 0 0 1px #7f1d1d;
   }
 
   /* Desktop contextual bottom-right bar */
@@ -601,7 +598,7 @@
           </span>
           <button id="btnHudWeather" type="button" class="flex items-center gap-1 text-[#f3e3c3] hover:text-[#f8d98c] border-l border-[#7a5031] pl-1.5 sm:pl-2 cursor-pointer" title="Hora y clima (clic para cambiar fase)"><span id="hudWeatherIcon"></span><span id="hudClock">Día 1 · 09:00</span></button>
         </div>
-        <div id="hudQuestTracker" class="hidden speech-bubble readable-text px-2.5 py-0.5 text-[11px] max-w-[min(320px,62vw)] truncate"></div>
+        <div id="hudQuestTracker" class="hidden wood-plaque pixel-font px-2 py-0.5 text-[11px] text-[#efe1c4] max-w-[min(320px,62vw)] truncate"></div>
       </div>
 
       <div class="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5 pointer-events-auto">

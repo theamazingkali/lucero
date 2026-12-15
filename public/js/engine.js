@@ -959,9 +959,14 @@ function drawLitCell(targetCtx, img, sx, sy, dx, dy, flipX, cw=CELL, ch=CELL) {
     : 0;
   const warm = rawWarm * st.lampGain;
 
-  const mr = Math.round(st.mulR + (255 - st.mulR) * warm);
-  const mg = Math.round(st.mulG + (226 - st.mulG) * warm);
-  const mb = Math.round(st.mulB + (170 - st.mulB) * warm);
+  // Keep character silhouettes readable against dark night/dusk backgrounds without breaking lighting
+  const nightLift = st.lampGain > 0.12 ? Math.min(0.22, st.lampGain * 0.22) : 0;
+  const baseR = st.mulR + (192 - st.mulR) * nightLift;
+  const baseG = st.mulG + (202 - st.mulG) * nightLift;
+  const baseB = st.mulB + (224 - st.mulB) * nightLift;
+  const mr = Math.round(baseR + (255 - baseR) * warm);
+  const mg = Math.round(baseG + (226 - baseG) * warm);
+  const mb = Math.round(baseB + (170 - baseB) * warm);
 
   if (mr < 254 || mg < 254 || mb < 254) {
     spriteTintCtx.globalCompositeOperation = 'multiply';
@@ -984,14 +989,23 @@ function drawLitCell(targetCtx, img, sx, sy, dx, dy, flipX, cw=CELL, ch=CELL) {
   spriteTintCtx.drawImage(img, sx, sy, cw, ch, 0, 0, cw, ch);
   spriteTintCtx.globalCompositeOperation = 'source-over';
 
+  // Subtle 1px silhouette separation so sprites stay crisp against dark walls/foliage
   targetCtx.save();
   if (flipX) {
     targetCtx.translate(dx + cw, dy);
     targetCtx.scale(-1, 1);
-    targetCtx.drawImage(spriteTintCanvas, 0, 0);
   } else {
-    targetCtx.drawImage(spriteTintCanvas, dx, dy);
+    targetCtx.translate(dx, dy);
   }
+  if (st.lampGain > 0.10) {
+    const prevA = targetCtx.globalAlpha;
+    targetCtx.globalAlpha = Math.min(0.32, 0.14 + st.lampGain * 0.18);
+    targetCtx.drawImage(spriteTintCanvas, -1, 0);
+    targetCtx.drawImage(spriteTintCanvas, 1, 0);
+    targetCtx.drawImage(spriteTintCanvas, 0, 1);
+    targetCtx.globalAlpha = prevA;
+  }
+  targetCtx.drawImage(spriteTintCanvas, 0, 0);
   targetCtx.restore();
 }
 
@@ -1118,6 +1132,23 @@ function getOutfitSheet(baseImg, charKey, outfitId) {
   return c;
 }
 
+function drawPixelShadow(ctx, cx, gy, width, isSitting) {
+  const w = Math.max(8, Math.round(width + (isSitting ? 2 : 0)));
+  const x0 = Math.round(cx - w / 2);
+  const y0 = Math.round(gy);
+  const st = (typeof getLightState === 'function') ? getLightState() : { lampGain: 0 };
+  const darkBoost = (st.lampGain || 0) * 0.14;
+  // Outer stepped 16-bit elliptical shadow rim
+  ctx.fillStyle = `rgba(18, 15, 12, ${(0.28 + darkBoost).toFixed(2)})`;
+  ctx.fillRect(x0 + 2, y0 - 1, Math.max(4, w - 4), 1);
+  ctx.fillRect(x0, y0, w, 2);
+  ctx.fillRect(x0 + 2, y0 + 2, Math.max(4, w - 4), 1);
+  // Inner contact core directly beneath feet / seat
+  const coreW = Math.max(4, w - 6);
+  ctx.fillStyle = `rgba(12, 10, 8, ${(0.44 + darkBoost).toFixed(2)})`;
+  ctx.fillRect(Math.round(cx - coreW / 2), y0, coreW, 2);
+}
+
 function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
   const prefix = PLAYABLE_CHARS.includes(charKey) ? charKey : 'heroine';
   let img = images[prefix] || images.hero;
@@ -1200,8 +1231,7 @@ function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
     const dashAir = (isBackdash && cCol >= 2 && cCol <= 4) ? 0.68 : 1.0;
     const airRatio = Math.max(0.4, (1 - (scGroundY - wy) / 28) * dashAir);
     const shW = Math.round(18 * airRatio);
-    ctx.fillStyle = 'rgba(34, 32, 28, 0.36)';
-    ctx.fillRect(Math.round(wx * S + cShiftX - shW / 2), scGroundY * S, shW, 2);
+    drawPixelShadow(ctx, wx * S + cShiftX, scGroundY * S, shW, false);
     const outfitId = state.outfit || 'default';
     const styledImg = (outfitId !== 'default') ? getOutfitSheet(cImg, prefix, outfitId) : cImg;
     const prevAlpha = ctx.globalAlpha;
@@ -1258,8 +1288,7 @@ function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
         const bShiftX = (state.facing < 0 ? -inwardPx : inwardPx);
         const bDrawX = Math.round(wx * S - (bFlip ? (bW - bAnchorX) : bAnchorX) + bShiftX);
         const bDrawY = Math.round(wy * S - bGroundY - 1);
-        ctx.fillStyle = 'rgba(34, 32, 28, 0.36)';
-        ctx.fillRect(Math.round(wx * S + bShiftX - 9), scGroundY * S, 18, 2);
+        drawPixelShadow(ctx, wx * S + bShiftX, scGroundY * S, 18, false);
         const outfitId = state.outfit || 'default';
         const styledImg = (outfitId !== 'default') ? getOutfitSheet(bImg, prefix, outfitId) : bImg;
         drawLitCell(ctx, styledImg, bCol * bW, 0, bDrawX, bDrawY, bFlip, bW, bH);
@@ -1279,8 +1308,7 @@ function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
         const gShiftX = (state.facing < 0 ? -inwardPx : inwardPx);
         const gDrawX = Math.round(wx * S - (gFlip ? (gW - gAnchorX) : gAnchorX) + gShiftX);
         const gDrawY = Math.round(wy * S - gGroundY - 1);
-        ctx.fillStyle = 'rgba(34, 32, 28, 0.36)';
-        ctx.fillRect(Math.round(wx * S + gShiftX - 9), scGroundY * S, 18, 2);
+        drawPixelShadow(ctx, wx * S + gShiftX, scGroundY * S, 18, false);
         const outfitId = state.outfit || 'default';
         const styledImg = (outfitId !== 'default') ? getOutfitSheet(gImg, prefix, outfitId) : gImg;
         drawLitCell(ctx, styledImg, gCol * gW, 0, gDrawX, gDrawY, gFlip, gW, gH);
@@ -1295,11 +1323,11 @@ function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
   const drawX = Math.round(wx * S - CELL / 2 + shiftX);
   const drawY = Math.round(wy * S - CELL + 2);
 
-  // Sombra
+  // Sombra de contacto pixel-art en 2 capas (ancla al personaje de pie o sentado)
+  const isSitAct = (act === 'sit' || act === 'sit_ground' || act === 'sit_bench_down' || act === 'sit_bench_up' || act === 'sit_ground_down' || act === 'sit_ground_up' || act === 'nap' || act === 'sleep');
   const airRatio = Math.max(0.4, 1 - (scGroundY - wy) / 28);
   const shW = Math.round(16 * airRatio);
-  ctx.fillStyle = 'rgba(34, 32, 28, 0.36)';
-  ctx.fillRect(Math.round(wx * S + shiftX - shW / 2), scGroundY * S, shW, 2);
+  drawPixelShadow(ctx, wx * S + shiftX, scGroundY * S, shW, isSitAct);
 
   if (!img) return;
   const outfitId = state.outfit || 'default';
@@ -2447,12 +2475,12 @@ function draw() {
       ctx.fillRect(px, py, 2, 1);
     } else {
       ctx.fillStyle = `rgba(255, 248, 224, ${0.24 + 0.3 * Math.sin(game.time * 2.5 + pt.phase)})`;
-      ctx.fillRect(px, py, 2, 2);
+      ctx.fillRect(px, py, 1, 1);
     }
   }
   for (const d of game.dust) {
-    ctx.fillStyle = `rgba(220, 210, 190, ${Math.min(0.75, d.life * 2)})`;
-    ctx.fillRect(Math.round(d.x * S), Math.round(d.y * S), 2, 2);
+    ctx.fillStyle = `rgba(220, 210, 190, ${Math.min(0.65, d.life * 1.8)})`;
+    ctx.fillRect(Math.round(d.x * S), Math.round(d.y * S), 1, 1);
   }
 
   // 7. NPCs de esta escena: QUIETOS en F0 hasta interactuar, y animación sutil de conversación (F1<->F2) al hablar
@@ -2464,8 +2492,7 @@ function draw() {
     const ngy = getSceneGroundY(sc, npc.x);
     const nx = Math.round(npc.x * S - CELL / 2);
     const ny = Math.round(ngy * S - CELL + 2);
-    ctx.fillStyle = 'rgba(34, 32, 28, 0.34)';
-    ctx.fillRect(Math.round(npc.x * S - 8), Math.round(ngy * S), 16, 2);
+    drawPixelShadow(ctx, npc.x * S, ngy * S, 16, false);
 
     const isTalking = (game.npcOpen && typeof currentNpcId !== 'undefined' && currentNpcId === npc.id) || (npc.talkTimer > 0);
     const frame = isTalking ? (talkAlt === 0 ? 1 : 2) : 0;
@@ -2615,64 +2642,48 @@ function draw() {
       }
     }
     if (lightState.lampGain > 0.03) {
+      const hasNativeNight = !!getNativeNightImage(sc.id);
       const lights = getSceneNightLights(sc.id, sc);
       if (lights.length > 0) {
         const liveGain = lightState.lampGain;
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
         for (let k = 0; k < lights.length; k++) {
           const L = lights[k];
           const flicker = 0.88 + 0.12 * Math.sin(game.time * (L.kind === 'campfire' ? 9.5 : 3.2) + k * 2.17);
-          if (L.kind === 'lamp' || L.kind === 'bulb' || L.kind === 'campfire' || L.kind === 'beacon') {
-            const haloR = (L.kind === 'lamp' ? 16 : L.kind === 'campfire' ? 22 : L.kind === 'beacon' ? 20 : 8) * flicker;
-            const grd = ctx.createRadialGradient(L.x, L.y, 1, L.x, L.y, haloR);
-            const alpha = (L.kind === 'lamp' ? 0.34 : L.kind === 'campfire' ? 0.38 : L.kind === 'beacon' ? 0.42 : 0.28) * L.i * liveGain * flicker;
-            grd.addColorStop(0, `rgba(255, 244, 196, ${alpha.toFixed(3)})`);
-            grd.addColorStop(0.45, `rgba(251, 191, 36, ${(alpha * 0.48).toFixed(3)})`);
-            grd.addColorStop(1, 'rgba(251, 146, 60, 0)');
-            ctx.fillStyle = grd;
-            ctx.fillRect(Math.round(L.x - haloR), Math.round(L.y - haloR), Math.ceil(haloR * 2), Math.ceil(haloR * 2));
+          // On scenes with native _night pixel art, skip soft radial halos so handcrafted pixel lighting stays crisp.
+          // For campfires (or scenes still awaiting native _night), render hard-edged stepped pixel-art light bands.
+          if ((!hasNativeNight && (L.kind === 'lamp' || L.kind === 'bulb' || L.kind === 'beacon')) || L.kind === 'campfire') {
+            const lx = Math.round(L.x), ly = Math.round(L.y);
+            const alpha = (L.kind === 'campfire' ? 0.24 : 0.18) * L.i * liveGain * flicker;
+            const rOuter = L.kind === 'campfire' ? 8 : (L.kind === 'bulb' ? 4 : 6);
+            const rInner = Math.max(2, Math.floor(rOuter * 0.5));
+            ctx.fillStyle = `rgba(251, 191, 36, ${(alpha * 0.45).toFixed(3)})`;
+            ctx.fillRect(lx - rOuter, ly - rOuter + 1, rOuter * 2, rOuter * 2 - 2);
+            ctx.fillRect(lx - rOuter + 1, ly - rOuter, rOuter * 2 - 2, rOuter * 2);
+            ctx.fillStyle = `rgba(255, 244, 196, ${alpha.toFixed(3)})`;
+            ctx.fillRect(lx - rInner, ly - rInner, rInner * 2, rInner * 2);
           }
           if (liveGain > 0.30 && L.reflectY) {
             const reflScale = Math.min(1, (liveGain - 0.30) / 0.70);
             for (let rStep = 0; rStep < 4; rStep++) {
               const rx = Math.round(L.x - 1 + Math.sin(game.time * 2.8 + k + rStep * 1.4) * 1.8);
               const ry = Math.round(L.reflectY + rStep * 3);
-              const ra = (0.48 - rStep * 0.10) * flicker * reflScale;
+              const ra = (0.42 - rStep * 0.09) * flicker * reflScale;
               ctx.fillStyle = `rgba(254, 224, 130, ${ra.toFixed(2)})`;
               ctx.fillRect(rx, ry, Math.max(1, 3 - Math.floor(rStep / 2)), 1);
             }
           }
         }
-        if (sc.id === 'lighthouse' && liveGain > 0.35) {
-          const beamScale = Math.min(1, (liveGain - 0.35) / 0.65);
-          const sweep = 0.5 + 0.5 * Math.sin(game.time * 0.85);
-          const beamAlpha = (0.10 + 0.16 * sweep) * beamScale;
-          const bx = 80, by = 18;
-          const tx = CW + 12, tyTop = 4 + sweep * 14, tyBot = 46 + sweep * 26;
-          const bGrd = ctx.createLinearGradient(bx, by, tx, (tyTop + tyBot) * 0.5);
-          bGrd.addColorStop(0, `rgba(255, 248, 200, ${(beamAlpha * 1.5).toFixed(3)})`);
-          bGrd.addColorStop(0.55, `rgba(253, 224, 71, ${(beamAlpha * 0.65).toFixed(3)})`);
-          bGrd.addColorStop(1, 'rgba(253, 224, 71, 0)');
-          ctx.fillStyle = bGrd;
-          ctx.beginPath();
-          ctx.moveTo(bx, by - 2);
-          ctx.lineTo(tx, tyTop);
-          ctx.lineTo(tx, tyBot);
-          ctx.lineTo(bx, by + 3);
-          ctx.closePath();
-          ctx.fill();
-        }
         ctx.restore();
       }
     }
     if (lightState.fireflyGain > 0.04) {
-      for (let i = 0; i < 6; i++) {
-        const fx = ((i * 39 + Math.sin(game.time * 0.9 + i * 2.1) * 14) % (CW - 16)) + 8;
-        const fy = (sc.groundY * S - 10) - (i % 3) * 10 + Math.cos(game.time * 1.5 + i) * 4;
-        const pulse = (0.45 + 0.55 * Math.sin(game.time * 4.2 + i * 1.7)) * lightState.fireflyGain;
+      for (let i = 0; i < 5; i++) {
+        const fx = ((i * 43 + Math.sin(game.time * 0.85 + i * 2.1) * 14) % (CW - 16)) + 8;
+        const fy = (sc.groundY * S - 20) - (i % 3) * 11 + Math.cos(game.time * 1.4 + i) * 3;
+        const pulse = (0.35 + 0.55 * Math.sin(game.time * 3.8 + i * 1.7)) * lightState.fireflyGain;
         ctx.fillStyle = `rgba(254, 240, 138, ${pulse.toFixed(2)})`;
-        ctx.fillRect(Math.round(fx), Math.round(fy), 2, 2);
+        ctx.fillRect(Math.round(fx), Math.round(fy), 1, 1);
       }
     }
   }
@@ -2795,7 +2806,7 @@ function updateHUD() {
     const tq = game.trackedQuest ? getQuestById(game.trackedQuest) : null;
     if (tq && isQuestActive(tq.id)) {
       const done = isQuestObjectiveMet(tq);
-      qEl.innerHTML = `<span class="${done ? 'text-[#23693b]' : 'text-[#9e3f1d]'} font-bold">${done ? '✓' : '▸'} ${tq.title}</span> <span class="text-[#5c3e26]">(${getQuestProgressText(tq)})</span>`;
+      qEl.innerHTML = `<span class="${done ? 'text-[#9bd48a]' : 'text-[#ecc97c]'} font-bold">${done ? '✓' : '▸'} ${tq.title}</span> <span class="text-[#d8c4a0]">(${getQuestProgressText(tq)})</span>`;
       qEl.classList.remove('hidden');
     } else {
       qEl.textContent = `Encargos: ${game.quests.done.length}/${QUESTS.length} · Pulsa Q`;
