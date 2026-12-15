@@ -1,9 +1,10 @@
 'use strict';
 
 class IpRateLimiter {
-  constructor({ windowMs = 60_000, maxRequests = 5 } = {}) {
+  constructor({ windowMs = 60_000, maxRequests = 5, maxEntries = 10_000 } = {}) {
     this.windowMs = windowMs;
     this.maxRequests = maxRequests;
+    this.maxEntries = maxEntries;
     this.hits = new Map();
   }
 
@@ -12,6 +13,13 @@ class IpRateLimiter {
     const key = String(ip || 'unknown');
     let timestamps = this.hits.get(key);
     if (!timestamps) {
+      if (this.hits.size >= this.maxEntries) {
+        this.cleanup();
+        if (this.hits.size >= this.maxEntries) {
+          const oldestKey = this.hits.keys().next().value;
+          if (oldestKey !== undefined) this.hits.delete(oldestKey);
+        }
+      }
       timestamps = [];
       this.hits.set(key, timestamps);
     }

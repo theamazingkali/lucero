@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const logger = require('./logger');
 
 const MOVES = {
@@ -15,6 +16,8 @@ const MAX_HP = 100;
 const MAX_STAMINA = 100;
 const STAMINA_REGEN_PER_SEC = 18;
 const PARRY_STUN_MS = 650;
+const DUEL_MAX_DURATION_MS = 180_000; // 3-minute hard cap -> timeout draw + escrow refund
+const MAX_PENDING_INVITES_PER_PLAYER = 5;
 
 class DuelManager {
   constructor({ db, broadcastScene, sendJSON }) {
@@ -24,7 +27,6 @@ class DuelManager {
     this.sessions = new Map();       // duelId -> session
     this.playerToDuel = new Map();   // playerId -> duelId
     this.pendingInvites = new Map(); // `${fromId}->${targetId}` -> { fromId, targetId, wager, expiresAt }
-    this.nextDuelId = 1;
   }
 
   get activeCount() {
@@ -38,6 +40,17 @@ class DuelManager {
       this.sendJSON(fromPlayer.ws, { type: 'duel_error', error: 'Uno de los jugadores ya está en duelo.' });
       return;
     }
+
+    // Cap outgoing pending invites per player to prevent invite-flooding
+    let outgoing = 0;
+    for (const inv of this.pendingInvites.values()) {
+      if (inv.fromId === fromPlayer.id) outgoing++;
+    }
+    if (outgoing >= MAX_PENDING_INVITES_PER_PLAYER) {
+      this.sendJSON(fromPlayer.ws, { type: 'duel_error', error: 'Demasiadas invitaciones de duelo pendientes.' });
+      return;
+    }
+
     const wager = Math.max(0, Math.min(10000, Math.floor(Number(rawWager) || 0)));
     if (wager > 0) {
       if (!fromPlayer.userId || !targetPlayer.userId) {
@@ -85,7 +98,10 @@ class DuelManager {
 
     if (this.playerToDuel.has(fromPlayer.id) || this.playerToDuel.has(targetPlayer.id)) return;
 
-    // Atomically lock wager escrow from both accounts before starting the duel
+    // Globally unique duel ID for crash-safe persistent escrow ledger
+    const duelId = 'd_' + crypto.randomBytes(8).toString('hex');
+
+    // Atomically lock wager escrow from both accounts in SQLite before starting the duel
     let escrowed = false;
     if (inv.wager > 0) {
       if (!fromPlayer.userId || !targetPlayer.userId || !this.db) {
@@ -93,7 +109,7 @@ class DuelManager {
         return;
       }
       try {
-        this.db.lockDuelEscrow(fromPlayer.userId, targetPlayer.userId, inv.wager);
+        this.db.lockDuelEscrow(duelId, fromPlayer.userId, targetPlayer.userId, inv.wager);
         escrowed = true;
       } catch (err) {
         const msg = { type: 'duel_error', error: err.message || 'Oro insuficiente para cubrir la apuesta.' };
@@ -103,7 +119,6 @@ class DuelManager {
       }
     }
 
-    const duelId = 'd' + (this.nextDuelId++);
     const now = Date.now();
     const makeFighter = (p) => ({
       player: p,
@@ -211,7 +226,8 @@ class DuelManager {
         outcome = 'parried';
         atk.stunUntil = now + PARRY_STUN_MS;
         def.stamina = Math.min(MAX_STAMINA, def.stamina + 12);
-      } else if (def.blocking || def.player.blocking) {
+      } else if (def.blocking) {
+        // Authoritative block ONLY (client state.blocking is ignored to prevent spoofed permanent block)
         outcome = 'blocked';
         damage = Math.max(2, Math.round(spec.damage * 0.3));
         def.hp = Math.max(0, def.hp - damage);
@@ -245,7 +261,11 @@ class DuelManager {
     for (const [key, inv] of this.pendingInvites.entries()) {
       if (inv.expiresAt <= now) this.pendingInvites.delete(key);
     }
-    for (const session of this.sessions.values()) {
+    for (const session of Array.from(this.sessions.values())) {
+      if (now - session.startedAt >= DUEL_MAX_DURATION_MS) {
+        this.cancelDuelDraw(session, 'timeout');
+        continue;
+      }
       const dt = Math.min(0.25, Math.max(0, (now - session.lastTickAt) / 1000));
       session.lastTickAt = now;
       for (const f of Object.values(session.fighters)) {
@@ -265,7 +285,6 @@ class DuelManager {
   }
 
   handleDisconnect(playerId) {
-    // Purge any pending invites sent or received by disconnected player
     for (const [key, inv] of this.pendingInvites.entries()) {
       if (inv.fromId === playerId || inv.targetId === playerId) {
         this.pendingInvites.delete(key);
@@ -279,21 +298,50 @@ class DuelManager {
     this.finishDuel(session, winnerId, playerId, 'disconnect');
   }
 
+  cancelDuelDraw(session, reason) {
+    if (!this.sessions.has(session.id)) return;
+    this.sessions.delete(session.id);
+    for (const pid of session.order) this.playerToDuel.delete(pid);
+
+    let goldSync = null;
+    if (session.escrowed && session.wager > 0 && this.db) {
+      try {
+        const refunded = this.db.refundDuelEscrow(session.id);
+        if (refunded) {
+          const [id1, id2] = session.order;
+          const p1 = session.fighters[id1]?.player;
+          goldSync = p1 && p1.userId === refunded.userAId
+            ? { [id1]: refunded.goldA, [id2]: refunded.goldB }
+            : { [id1]: refunded.goldB, [id2]: refunded.goldA };
+        }
+      } catch (err) {
+        logger.error('duel_escrow_refund_failed', { duelId: session.id, error: err.message });
+      }
+    }
+
+    this.broadcastScene(session.sceneId, {
+      type: 'duel_end',
+      duelId: session.id,
+      winnerId: null,
+      winnerName: '',
+      loserId: null,
+      reason,
+      wagerTransferred: 0,
+      gold: goldSync,
+    });
+    logger.info('duel_draw_refunded', { duelId: session.id, reason, wager: session.wager });
+  }
+
   refundAllOnShutdown() {
     for (const session of Array.from(this.sessions.values())) {
       this.sessions.delete(session.id);
       for (const pid of session.order) this.playerToDuel.delete(pid);
       if (session.escrowed && session.wager > 0 && this.db) {
-        const [id1, id2] = session.order;
-        const p1 = session.fighters[id1]?.player;
-        const p2 = session.fighters[id2]?.player;
-        if (p1?.userId && p2?.userId) {
-          try {
-            this.db.refundDuelEscrow(p1.userId, p2.userId, session.wager);
-            logger.info('duel_escrow_refunded_shutdown', { duelId: session.id, wager: session.wager });
-          } catch (err) {
-            logger.error('duel_escrow_refund_failed', { duelId: session.id, error: err.message });
-          }
+        try {
+          this.db.refundDuelEscrow(session.id);
+          logger.info('duel_escrow_refunded_shutdown', { duelId: session.id, wager: session.wager });
+        } catch (err) {
+          logger.error('duel_escrow_refund_failed', { duelId: session.id, error: err.message });
         }
       }
     }
@@ -313,7 +361,7 @@ class DuelManager {
     if (session.wager > 0 && winner?.userId && loser?.userId && this.db) {
       try {
         if (session.escrowed) {
-          const settled = this.db.settleDuelEscrow(winner.userId, loser.userId, session.wager);
+          const settled = this.db.settleDuelEscrow(session.id, winner.userId, loser.userId);
           goldSync = { [winnerId]: settled.winnerGold, [loserId]: settled.loserGold };
         } else {
           const res = this.db.transferGold(loser.userId, winner.userId, session.wager);

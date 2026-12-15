@@ -15,19 +15,34 @@ const whitelist = require('./src/whitelist.json');
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 const TRUST_PROXY = process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true';
+const ALLOWED_ORIGINS = new Set(
+  String(process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map(s => s.trim().toLowerCase())
+    .filter(Boolean)
+);
 const PUBLIC_DIR = path.resolve(__dirname, 'public');
 const TICK_MS = 50;                      // 20 Hz fixed broadcast tick
 const HEARTBEAT_MS = 15_000;             // 15 s ping/pong ghost detection
 const BACKUP_MS = 6 * 60 * 60 * 1000;    // 6 h hot SQLite backup
 const JOIN_TIMEOUT_MS = 10_000;          // 10 s max idle unjoined WS socket
+const SOCIAL_INVITE_TTL_MS = 12_000;     // 12 s consent window for social actions
 const MAX_WS_PER_IP = 20;                // anti-socket-flood per IP
+const MAX_TOTAL_WS = 500;                // global WS connection ceiling
 const MAX_BODY_BYTES = 512 * 1024;       // 512 KiB strict HTTP JSON body cap
+const MAX_PASSWORD_BYTES = 72;           // bcrypt ceiling / CPU DoS guard
 const MAX_SPEED_UNITS_PER_SEC = 58;      // sprint + jump generous ceiling
 
 const VALID_CHARS = new Set(['hero', 'heroine', 'marina', 'adrian']);
 const VALID_SCENES = new Set(whitelist.scenes || ['town']);
 const VALID_ACTIONS = new Set(whitelist.actions || ['']);
 const VALID_VIEW_MODES = new Set(['side', 'front', 'back', 'interact']);
+const VALID_FX_KINDS = new Set([
+  'spark', 'straw', 'heart', 'note', 'leaf', 'water', 'dust', 'star',
+  'sweat', 'anger', 'music', 'fish', 'cook', 'heal', 'parry', 'hit',
+  'gold', 'petal', 'splash', 'smoke', 'fire', 'emote',
+]);
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -39,10 +54,26 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
 };
 
+const CSP_HEADER = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob:",
+  "connect-src 'self' ws: wss:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'self'",
+].join('; ');
+
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'SAMEORIGIN',
   'Referrer-Policy': 'no-referrer',
+  'X-DNS-Prefetch-Control': 'off',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'Content-Security-Policy': CSP_HEADER,
 };
 
 const db = createDatabase({
@@ -51,13 +82,26 @@ const db = createDatabase({
 });
 
 const authRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 5 });
+const logoutRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 20 });
 const saveRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 60 });
 const guildRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 15 });
 const wsConnByIp = new Map();
+const pendingSocialInvites = new Map(); // `${fromId}->${targetId}` -> { actionId, sceneId, expiresAt }
 const players = new Map();
 let nextId = 1;
 let isShuttingDown = false;
 let heartbeatCycles = 0;
+
+function stripDangerousKeys(val, depth = 0) {
+  if (depth > 12 || val === null || typeof val !== 'object') return val;
+  if (Array.isArray(val)) return val.map(v => stripDangerousKeys(v, depth + 1));
+  const clean = Object.create(null);
+  for (const [k, v] of Object.entries(val)) {
+    if (DANGEROUS_KEYS.has(k)) continue;
+    clean[k] = stripDangerousKeys(v, depth + 1);
+  }
+  return clean;
+}
 
 function sanitizeText(str, maxLen) {
   return String(str || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLen);
@@ -73,6 +117,20 @@ function getClientIp(req) {
     if (typeof fwd === 'string' && fwd.length > 0) return fwd.split(',')[0].trim();
   }
   return req.socket?.remoteAddress || 'unknown';
+}
+
+function isAllowedWsOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return true; // Non-browser clients / native tools / automated tests
+  let parsedOrigin;
+  try {
+    parsedOrigin = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (ALLOWED_ORIGINS.has(parsedOrigin.origin.toLowerCase())) return true;
+  const reqHost = String(req.headers.host || '').toLowerCase();
+  return Boolean(reqHost) && parsedOrigin.host.toLowerCase() === reqHost;
 }
 
 function extractBearerToken(req, body) {
@@ -114,7 +172,7 @@ function readJsonBody(req) {
           err.statusCode = 400;
           return reject(err);
         }
-        resolve(parsed);
+        resolve(stripDangerousKeys(parsed));
       } catch {
         const err = new Error('Malformed JSON body');
         err.statusCode = 400;
@@ -130,6 +188,7 @@ function sendHttpJson(res, statusCode, obj, extraHeaders = {}) {
   res.writeHead(statusCode, {
     ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
     ...extraHeaders,
   });
   res.end(JSON.stringify(obj));
@@ -288,30 +347,52 @@ const server = http.createServer(async (req, res) => {
 
     const cleanName = sanitizeText(body.username, 18);
     const key = normalizeUserKey(cleanName);
+    const rawPass = String(body.password || '');
+
+    if (Buffer.byteLength(rawPass, 'utf8') > MAX_PASSWORD_BYTES) {
+      return sendHttpJson(res, 400, { error: `La contraseña no puede exceder ${MAX_PASSWORD_BYTES} bytes.` });
+    }
 
     if (pathname === '/api/register') {
       if (key.length < 3) return sendHttpJson(res, 400, { error: 'El usuario debe tener al menos 3 caracteres.' });
-      if (String(body.password || '').length < 4) {
+      if (rawPass.length < 4) {
         return sendHttpJson(res, 400, { error: 'La contraseña debe tener al menos 4 caracteres.' });
       }
-      const result = await db.registerUser(key, cleanName, body.password, body.save || {});
+      let result;
+      try {
+        result = await db.registerUser(key, cleanName, rawPass, body.save || {});
+      } catch (err) {
+        return sendHttpJson(res, 400, { error: err.message || 'Datos iniciales inválidos.' });
+      }
       if (!result.ok) return sendHttpJson(res, result.status || 400, { error: result.error });
       logger.info('user_registered', { userId: result.userId, username: result.username });
       return sendHttpJson(res, 200, { ok: true, username: result.username, token: result.token, gold: result.gold });
     }
 
     if (pathname === '/api/login') {
-      const result = await db.loginUser(key, body.password || '');
+      const result = await db.loginUser(key, rawPass);
       if (!result.ok) return sendHttpJson(res, result.status || 401, { error: result.error });
       logger.info('user_logged_in', { userId: result.userId, username: result.username });
       return sendHttpJson(res, 200, { ok: true, username: result.username, token: result.token, save: result.save });
     }
   }
 
-  if (req.method === 'POST' && pathname === '/api/logout') {
+  if (req.method === 'POST' && (pathname === '/api/logout' || pathname === '/api/logout-all')) {
+    const ip = getClientIp(req);
+    const rl = logoutRateLimiter.check(ip);
+    if (!rl.allowed) {
+      return sendHttpJson(res, 429, { error: 'Demasiadas solicitudes.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    }
     let body = {};
     try { body = await readJsonBody(req); } catch {}
     const token = extractBearerToken(req, body);
+    if (pathname === '/api/logout-all') {
+      const session = db.verifySession(token);
+      if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
+      const revoked = db.revokeAllUserSessions(session.user_id);
+      logger.info('user_logged_out_all', { userId: session.user_id, revoked });
+      return sendHttpJson(res, 200, { ok: true, revoked });
+    }
     if (token) db.revokeSession(token);
     return sendHttpJson(res, 200, { ok: true });
   }
@@ -387,7 +468,27 @@ const server = http.createServer(async (req, res) => {
   res.end('Not found');
 });
 
-const wss = new WebSocketServer({ server, maxPayload: 4096 });
+// Slowloris / idle-connection protection
+server.headersTimeout = 10_000;
+server.requestTimeout = 15_000;
+server.keepAliveTimeout = 5_000;
+
+const wss = new WebSocketServer({
+  server,
+  maxPayload: 4096,
+  verifyClient: ({ req }, cb) => {
+    if (isShuttingDown) return cb(false, 503, 'Server restarting');
+    if (wss.clients.size >= MAX_TOTAL_WS) {
+      logger.warn('ws_global_limit_exceeded', { total: wss.clients.size });
+      return cb(false, 503, 'Server at capacity');
+    }
+    if (!isAllowedWsOrigin(req)) {
+      logger.warn('ws_origin_rejected', { origin: req.headers.origin, host: req.headers.host });
+      return cb(false, 403, 'Forbidden origin');
+    }
+    cb(true);
+  },
+});
 
 wss.on('connection', (ws, req) => {
   const clientIp = getClientIp(req);
@@ -403,15 +504,12 @@ wss.on('connection', (ws, req) => {
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('error', () => {});
 
-  let handshakeToken = '';
-  try {
-    const reqUrl = new URL(req.url || '/', 'http://localhost');
-    handshakeToken = reqUrl.searchParams.get('token') || '';
-  } catch {}
-  let session = handshakeToken ? db.verifySession(handshakeToken) : null;
+  // Authenticate strictly via join message payload (never via URL query strings)
+  let session = null;
 
   const moveBucket = new TokenBucket({ capacity: 30, refillPerSec: 30 });
   const chatBucket = new TokenBucket({ capacity: 2, refillPerSec: 2 });
+  const fxBucket = new TokenBucket({ capacity: 8, refillPerSec: 6 });
   let me = null;
 
   // Evict idle sockets that never complete join handshake
@@ -425,15 +523,17 @@ wss.on('connection', (ws, req) => {
   ws.on('message', (raw) => {
     let msg;
     try {
-      msg = JSON.parse(raw.toString());
+      const parsed = JSON.parse(raw.toString());
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+      msg = stripDangerousKeys(parsed);
     } catch {
       return;
     }
-    if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
+    if (typeof msg.type !== 'string') return;
 
     if (msg.type === 'join' && !me) {
       clearTimeout(joinTimer);
-      if (!session && typeof msg.token === 'string' && msg.token.length >= 32) {
+      if (typeof msg.token === 'string' && msg.token.length >= 32) {
         session = db.verifySession(msg.token);
       }
       const id = 'p' + (nextId++);
@@ -588,7 +688,12 @@ wss.on('connection', (ws, req) => {
     if (msg.type === 'social_invite') {
       const target = players.get(msg.targetId);
       const actionId = sanitizeText(msg.actionId, 24);
-      if (target && target.sceneId === me.sceneId && VALID_ACTIONS.has(actionId)) {
+      if (target && target.id !== me.id && target.sceneId === me.sceneId && VALID_ACTIONS.has(actionId)) {
+        pendingSocialInvites.set(`${me.id}->${target.id}`, {
+          actionId,
+          sceneId: me.sceneId,
+          expiresAt: Date.now() + SOCIAL_INVITE_TTL_MS,
+        });
         sendJSON(target.ws, {
           type: 'social_invite',
           fromId: me.id,
@@ -603,16 +708,30 @@ wss.on('connection', (ws, req) => {
     if (msg.type === 'social_accept') {
       const initiator = players.get(msg.fromId);
       const actionId = sanitizeText(msg.actionId, 24);
-      if (initiator && initiator.sceneId === me.sceneId && VALID_ACTIONS.has(actionId)) {
-        const centerX = Math.max(14, Math.min(98, (initiator.x + me.x) / 2));
-        const startMsg = { type: 'social_start', aId: initiator.id, bId: me.id, actionId, centerX };
-        sendJSON(initiator.ws, startMsg);
-        sendJSON(me.ws, startMsg);
+      const invKey = `${msg.fromId}->${me.id}`;
+      const pending = pendingSocialInvites.get(invKey);
+      if (
+        !pending ||
+        pending.expiresAt < Date.now() ||
+        pending.actionId !== actionId ||
+        !initiator ||
+        initiator.sceneId !== me.sceneId ||
+        pending.sceneId !== me.sceneId ||
+        !VALID_ACTIONS.has(actionId)
+      ) {
+        pendingSocialInvites.delete(invKey);
+        return;
       }
+      pendingSocialInvites.delete(invKey);
+      const centerX = Math.max(14, Math.min(98, (initiator.x + me.x) / 2));
+      const startMsg = { type: 'social_start', aId: initiator.id, bId: me.id, actionId, centerX };
+      sendJSON(initiator.ws, startMsg);
+      sendJSON(me.ws, startMsg);
       return;
     }
 
     if (msg.type === 'dummy_hit') {
+      if (!fxBucket.consume(1)) return;
       broadcastScene(me.sceneId, {
         type: 'dummy_hit',
         fromId: me.id,
@@ -625,8 +744,9 @@ wss.on('connection', (ws, req) => {
     }
 
     if (msg.type === 'fx') {
-      const kind = sanitizeText(msg.kind, 16);
-      if (!kind) return;
+      if (!fxBucket.consume(1)) return;
+      const kind = sanitizeText(msg.kind, 16).toLowerCase();
+      if (!VALID_FX_KINDS.has(kind)) return;
       broadcastScene(me.sceneId, {
         type: 'fx',
         fromId: me.id,
@@ -646,6 +766,12 @@ wss.on('connection', (ws, req) => {
     else wsConnByIp.set(clientIp, cur - 1);
 
     if (!me) return;
+    // Purge pending social invites involving disconnected player
+    for (const key of Array.from(pendingSocialInvites.keys())) {
+      if (key.startsWith(`${me.id}->`) || key.endsWith(`->${me.id}`)) {
+        pendingSocialInvites.delete(key);
+      }
+    }
     duelManager.handleDisconnect(me.id);
     players.delete(me.id);
     broadcastAll({ type: 'player_leave', id: me.id }, me.id);
@@ -685,9 +811,14 @@ const tickTimer = setInterval(() => {
 
 // 15 s heartbeat, rate-limiter cleanup & periodic session pruning
 const heartbeatTimer = setInterval(() => {
+  const now = Date.now();
   authRateLimiter.cleanup();
+  logoutRateLimiter.cleanup();
   saveRateLimiter.cleanup();
   guildRateLimiter.cleanup();
+  for (const [key, inv] of pendingSocialInvites.entries()) {
+    if (inv.expiresAt <= now) pendingSocialInvites.delete(key);
+  }
   heartbeatCycles++;
   if (heartbeatCycles % 60 === 0) {
     try { db.pruneExpiredSessions(); } catch {}

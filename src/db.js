@@ -6,13 +6,34 @@ const crypto = require('crypto');
 const Database = require('better-sqlite3');
 const bcrypt = require('bcryptjs');
 const logger = require('./logger');
+const whitelist = require('./whitelist.json');
 
 const BCRYPT_ROUNDS = 10;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const MAX_SESSIONS_PER_USER = 5;
 const MAX_INITIAL_GOLD = 1000;
+const MAX_INVENTORY_ITEMS = 200;
+const MAX_ITEM_QTY = 9999;
+const MAX_SAVE_JSON_BYTES = 64 * 1024;
+const VALID_CHARS = new Set(['hero', 'heroine', 'marina', 'adrian']);
+const VALID_SCENES = new Set(whitelist.scenes || ['town']);
+const ITEM_ID_RE = /^[a-z0-9_:-]{1,48}$/i;
+
+// Precomputed dummy hash to equalize login timing for non-existent usernames
+const DUMMY_BCRYPT_HASH = bcrypt.hashSync('lucero-dummy-timing-guard', BCRYPT_ROUNDS);
+
+function hashSessionToken(token) {
+  return crypto.createHash('sha256').update(String(token)).digest('hex');
+}
 
 function legacyScryptHash(password, salt) {
   return crypto.scryptSync(String(password), String(salt), 32).toString('hex');
+}
+
+function clamp(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
 }
 
 function createDatabase(options = {}) {
@@ -66,7 +87,7 @@ function createDatabase(options = {}) {
     CREATE TABLE IF NOT EXISTS inventory (
       char_id INTEGER NOT NULL REFERENCES characters(char_id) ON DELETE CASCADE,
       item_id TEXT NOT NULL,
-      qty INTEGER NOT NULL CHECK (qty >= 0),
+      qty INTEGER NOT NULL CHECK (qty >= 0 AND qty <= 9999),
       slot INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (char_id, item_id)
     );
@@ -85,6 +106,14 @@ function createDatabase(options = {}) {
       rank TEXT NOT NULL DEFAULT 'member',
       joined_at INTEGER NOT NULL,
       PRIMARY KEY (guild_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS duel_escrows (
+      duel_id TEXT PRIMARY KEY,
+      user_a_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      user_b_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      wager INTEGER NOT NULL CHECK (wager > 0),
+      created_at INTEGER NOT NULL
     );
   `);
 
@@ -109,6 +138,13 @@ function createDatabase(options = {}) {
       WHERE s.token = ?
     `),
     deleteSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
+    deleteAllUserSessions: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
+    pruneOldUserSessions: db.prepare(`
+      DELETE FROM sessions
+      WHERE user_id = ? AND token NOT IN (
+        SELECT token FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT ?
+      )
+    `),
     pruneExpiredSessions: db.prepare('DELETE FROM sessions WHERE expires_at <= ?'),
 
     getCharByUserId: db.prepare('SELECT * FROM characters WHERE user_id = ?'),
@@ -150,70 +186,117 @@ function createDatabase(options = {}) {
       FROM guilds g LEFT JOIN guild_members gm ON gm.guild_id = g.guild_id
       GROUP BY g.guild_id ORDER BY g.treasury_gold DESC, members DESC LIMIT 50
     `),
+
+    insertEscrow: db.prepare(`
+      INSERT INTO duel_escrows (duel_id, user_a_id, user_b_id, wager, created_at)
+      VALUES (?, ?, ?, ?, ?)
+    `),
+    getEscrow: db.prepare('SELECT * FROM duel_escrows WHERE duel_id = ?'),
+    deleteEscrow: db.prepare('DELETE FROM duel_escrows WHERE duel_id = ?'),
+    listAllEscrows: db.prepare('SELECT * FROM duel_escrows'),
   };
 
   function extractCharacterFields(save, { allowFullGold = false } = {}) {
-    const s = save && typeof save === 'object' ? save : {};
+    const s = save && typeof save === 'object' && !Array.isArray(save) ? save : {};
     const rawGold = Number.isFinite(Number(s.gold)) ? Math.max(0, Math.floor(Number(s.gold))) : 0;
     const gold = allowFullGold ? rawGold : Math.min(MAX_INITIAL_GOLD, rawGold);
     const stats = {
-      hunger: Number.isFinite(Number(s.hunger)) ? Number(s.hunger) : 100,
-      thirst: Number.isFinite(Number(s.thirst)) ? Number(s.thirst) : 100,
-      energy: Number.isFinite(Number(s.energy)) ? Number(s.energy) : 100,
-      xp: Number.isFinite(Number(s.xp)) ? Number(s.xp) : 0,
-      level: Number.isFinite(Number(s.level)) ? Number(s.level) : 1,
+      hunger: clamp(s.hunger, 0, 100, 100),
+      thirst: clamp(s.thirst, 0, 100, 100),
+      energy: clamp(s.energy, 0, 100, 100),
+      xp: Math.floor(clamp(s.xp, 0, 1_000_000, 0)),
+      level: Math.floor(clamp(s.level, 1, 99, 1)),
     };
-    const inv = s.inventory && typeof s.inventory === 'object' ? s.inventory : {};
+    const inv = s.inventory && typeof s.inventory === 'object' && !Array.isArray(s.inventory) ? s.inventory : {};
+    const invEntries = Object.entries(inv);
+    if (invEntries.length > MAX_INVENTORY_ITEMS) {
+      throw new Error(`Inventory exceeds max ${MAX_INVENTORY_ITEMS} distinct items`);
+    }
+    const cleanInv = {};
+    for (const [rawId, rawQty] of invEntries) {
+      if (!ITEM_ID_RE.test(String(rawId))) {
+        throw new Error(`Invalid inventory item id: ${String(rawId).slice(0, 24)}`);
+      }
+      const qty = Math.floor(Number(rawQty));
+      if (!Number.isFinite(qty) || qty < 0 || qty > MAX_ITEM_QTY) {
+        throw new Error(`Invalid inventory quantity for ${rawId}`);
+      }
+      if (qty > 0) cleanInv[rawId] = qty;
+    }
+
+    const rawChar = typeof s.character === 'string' ? s.character : 'heroine';
+    const character_type = VALID_CHARS.has(rawChar) ? rawChar : 'heroine';
+    const rawScene = typeof s.sceneId === 'string' ? s.sceneId : 'town';
+    const scene_id = VALID_SCENES.has(rawScene) ? rawScene : 'town';
+
     return {
-      character_type: typeof s.character === 'string' ? s.character.slice(0, 24) : 'heroine',
+      character_type,
       outfit: s.wardrobe && typeof s.wardrobe.outfit === 'string' ? s.wardrobe.outfit.slice(0, 24) : 'default',
-      scene_id: typeof s.sceneId === 'string' ? s.sceneId.slice(0, 48) : 'town',
-      x: Number.isFinite(Number(s.playerX)) ? Math.max(0, Math.min(112, Number(s.playerX))) : 44,
-      y: Number.isFinite(Number(s.playerY)) ? Math.max(0, Math.min(64, Number(s.playerY))) : 59,
+      scene_id,
+      x: clamp(s.playerX, 0, 112, 44),
+      y: clamp(s.playerY, 0, 64, 59),
       gold,
       stats_json: JSON.stringify(stats),
       rawSave: s,
-      inventory: inv,
+      inventory: cleanInv,
     };
   }
 
   const saveSnapshotTx = db.transaction((userId, saveObj, opts = {}) => {
     const f = extractCharacterFields(saveObj, opts);
     let ch = stmts.getCharByUserId.get(userId);
-    let authoritativeGold;
+    const authoritativeGold = ch ? ch.gold : f.gold;
+
+    const sanitizedSave = {
+      ...f.rawSave,
+      gold: authoritativeGold,
+      character: f.character_type,
+      sceneId: f.scene_id,
+      inventory: f.inventory,
+    };
+    const serializedSave = JSON.stringify(sanitizedSave);
+    if (Buffer.byteLength(serializedSave, 'utf8') > MAX_SAVE_JSON_BYTES) {
+      throw new Error('Save payload exceeds maximum allowed size');
+    }
 
     if (!ch) {
-      authoritativeGold = f.gold;
-      const sanitizedSave = { ...f.rawSave, gold: authoritativeGold };
       stmts.insertChar.run(
         userId, f.character_type, f.outfit, f.scene_id, f.x, f.y,
-        authoritativeGold, f.stats_json, JSON.stringify(sanitizedSave)
+        authoritativeGold, f.stats_json, serializedSave
       );
       ch = stmts.getCharByUserId.get(userId);
     } else {
       // Preserve server-authoritative gold balance (prevents /api/save gold injection & wager rollback)
-      authoritativeGold = ch.gold;
-      const sanitizedSave = { ...f.rawSave, gold: authoritativeGold };
       stmts.updateCharPreserveGold.run(
         f.character_type, f.outfit, f.scene_id, f.x, f.y,
-        f.stats_json, JSON.stringify(sanitizedSave), userId
+        f.stats_json, serializedSave, userId
       );
     }
 
     stmts.clearInventory.run(ch.char_id);
     let slot = 0;
-    for (const [itemId, rawQty] of Object.entries(f.inventory)) {
-      const qty = Math.floor(Number(rawQty));
-      if (!Number.isFinite(qty) || qty < 0) {
-        throw new Error(`Invalid inventory quantity for ${itemId}`);
-      }
-      if (qty > 0) {
-        stmts.upsertInventory.run(ch.char_id, String(itemId).slice(0, 48), qty, slot++);
-      }
+    for (const [itemId, qty] of Object.entries(f.inventory)) {
+      stmts.upsertInventory.run(ch.char_id, itemId, qty, slot++);
     }
     stmts.touchLastSaved.run(Date.now(), userId);
     return { gold: authoritativeGold };
   });
+
+  // Crash-recovery: atomically refund any orphaned duel escrows left over from a prior SIGKILL/crash
+  const recoverOrphanedEscrowsTx = db.transaction(() => {
+    const orphans = stmts.listAllEscrows.all();
+    for (const row of orphans) {
+      stmts.updateCharGold.run(row.wager, row.user_a_id);
+      stmts.updateCharGold.run(row.wager, row.user_b_id);
+      stmts.deleteEscrow.run(row.duel_id);
+    }
+    return orphans.length;
+  });
+
+  const recoveredCount = recoverOrphanedEscrowsTx();
+  if (recoveredCount > 0) {
+    logger.warn('duel_orphaned_escrows_recovered', { count: recoveredCount });
+  }
 
   // One-time migration from legacy accounts.json
   const migrateLegacyTx = db.transaction((accountsObj) => {
@@ -249,26 +332,34 @@ function createDatabase(options = {}) {
   }
 
   function createSession(userId, usernameKey) {
-    const token = crypto.randomBytes(32).toString('hex');
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashSessionToken(rawToken);
     const now = Date.now();
-    stmts.insertSession.run(token, userId, usernameKey, now + SESSION_TTL_MS, now);
-    return token;
+    stmts.insertSession.run(tokenHash, userId, usernameKey, now + SESSION_TTL_MS, now);
+    stmts.pruneOldUserSessions.run(userId, userId, MAX_SESSIONS_PER_USER);
+    return rawToken;
   }
 
-  function verifySession(token) {
-    if (!token || typeof token !== 'string' || token.length < 32) return null;
-    const row = stmts.getSession.get(token);
+  function verifySession(rawToken) {
+    if (!rawToken || typeof rawToken !== 'string' || rawToken.length < 32) return null;
+    const tokenHash = hashSessionToken(rawToken);
+    const row = stmts.getSession.get(tokenHash);
     if (!row) return null;
     if (row.expires_at <= Date.now()) {
-      stmts.deleteSession.run(token);
+      stmts.deleteSession.run(tokenHash);
       return null;
     }
     return row;
   }
 
-  function revokeSession(token) {
-    if (!token || typeof token !== 'string') return;
-    stmts.deleteSession.run(token);
+  function revokeSession(rawToken) {
+    if (!rawToken || typeof rawToken !== 'string') return;
+    stmts.deleteSession.run(hashSessionToken(rawToken));
+  }
+
+  function revokeAllUserSessions(userId) {
+    if (!userId) return 0;
+    return stmts.deleteAllUserSessions.run(userId).changes;
   }
 
   function hasRegisteredUser(usernameKey) {
@@ -301,10 +392,13 @@ function createDatabase(options = {}) {
     return { ok: true, userId: created.userId, username, token: created.token, gold: created.gold };
   }
 
-  // Async bcrypt prevents blocking the 20Hz game loop during login
+  // Async bcrypt with constant-time dummy compare prevents username enumeration
   async function loginUser(usernameKey, password) {
     const user = stmts.getUserByKey.get(usernameKey);
-    if (!user) return { ok: false, status: 401, error: 'Usuario o contraseña incorrectos.' };
+    if (!user) {
+      await bcrypt.compare(String(password), DUMMY_BCRYPT_HASH);
+      return { ok: false, status: 401, error: 'Usuario o contraseña incorrectos.' };
+    }
 
     let valid = false;
     if (user.legacy_salt) {
@@ -346,9 +440,10 @@ function createDatabase(options = {}) {
     return { fromGold: fromChar.gold - amt, toGold: toChar.gold + amt };
   });
 
-  // Atomic duel escrow: deducts wager from BOTH fighters before the duel starts
-  const lockDuelEscrowTx = db.transaction((userAId, userBId, wager) => {
+  // Crash-safe atomic duel escrow: deducts wager from BOTH fighters and persists escrow ledger row
+  const lockDuelEscrowTx = db.transaction((duelId, userAId, userBId, wager) => {
     const amt = Math.floor(Number(wager));
+    if (!duelId || typeof duelId !== 'string') throw new Error('ID de duelo inválido');
     if (!Number.isFinite(amt) || amt <= 0) throw new Error('Apuesta inválida');
     if (userAId === userBId) throw new Error('No puedes apostar contra ti mismo');
     const chA = stmts.getCharByUserId.get(userAId);
@@ -358,25 +453,45 @@ function createDatabase(options = {}) {
 
     stmts.updateCharGold.run(-amt, userAId);
     stmts.updateCharGold.run(-amt, userBId);
+    stmts.insertEscrow.run(duelId, userAId, userBId, amt, Date.now());
     return { goldA: chA.gold - amt, goldB: chB.gold - amt };
   });
 
-  // Atomic duel payout: awards 2x wager from escrow to the winner
-  const settleDuelEscrowTx = db.transaction((winnerUserId, loserUserId, wager) => {
-    const amt = Math.floor(Number(wager));
-    if (!Number.isFinite(amt) || amt <= 0) throw new Error('Apuesta inválida');
-    stmts.updateCharGold.run(amt * 2, winnerUserId);
+  // Atomic idempotent duel payout: consumes persistent escrow row and pays 2x wager to winner
+  const settleDuelEscrowTx = db.transaction((duelId, winnerUserId, loserUserId) => {
+    const row = stmts.getEscrow.get(duelId);
+    if (!row) throw new Error('Escrow no encontrado o ya liquidado');
+    if (
+      !(row.user_a_id === winnerUserId && row.user_b_id === loserUserId) &&
+      !(row.user_b_id === winnerUserId && row.user_a_id === loserUserId)
+    ) {
+      throw new Error('Participantes de escrow no coinciden');
+    }
+    const del = stmts.deleteEscrow.run(duelId);
+    if (del.changes !== 1) throw new Error('Escrow ya liquidado');
+    stmts.updateCharGold.run(row.wager * 2, winnerUserId);
     const wCh = stmts.getCharByUserId.get(winnerUserId);
     const lCh = stmts.getCharByUserId.get(loserUserId);
-    return { winnerGold: wCh ? wCh.gold : 0, loserGold: lCh ? lCh.gold : 0 };
+    return { winnerGold: wCh ? wCh.gold : 0, loserGold: lCh ? lCh.gold : 0, wager: row.wager };
   });
 
-  // Atomic escrow refund (e.g. graceful server restart during active duel)
-  const refundDuelEscrowTx = db.transaction((userAId, userBId, wager) => {
-    const amt = Math.floor(Number(wager));
-    if (!Number.isFinite(amt) || amt <= 0) return;
-    stmts.updateCharGold.run(amt, userAId);
-    stmts.updateCharGold.run(amt, userBId);
+  // Atomic idempotent escrow refund (timeout, graceful shutdown, or crash recovery)
+  const refundDuelEscrowTx = db.transaction((duelId) => {
+    const row = stmts.getEscrow.get(duelId);
+    if (!row) return null;
+    const del = stmts.deleteEscrow.run(duelId);
+    if (del.changes !== 1) return null;
+    stmts.updateCharGold.run(row.wager, row.user_a_id);
+    stmts.updateCharGold.run(row.wager, row.user_b_id);
+    const chA = stmts.getCharByUserId.get(row.user_a_id);
+    const chB = stmts.getCharByUserId.get(row.user_b_id);
+    return {
+      userAId: row.user_a_id,
+      userBId: row.user_b_id,
+      goldA: chA ? chA.gold : 0,
+      goldB: chB ? chB.gold : 0,
+      wager: row.wager,
+    };
   });
 
   const createGuildTx = db.transaction((userId, name, tag) => {
@@ -450,12 +565,14 @@ function createDatabase(options = {}) {
     loginUser,
     verifySession,
     revokeSession,
+    revokeAllUserSessions,
     hasRegisteredUser,
     savePlayerSnapshot: (userId, saveObj) => saveSnapshotTx(userId, saveObj),
     transferGold: (fromId, toId, amt) => transferGoldTx(fromId, toId, amt),
-    lockDuelEscrow: (userAId, userBId, wager) => lockDuelEscrowTx(userAId, userBId, wager),
-    settleDuelEscrow: (winnerUserId, loserUserId, wager) => settleDuelEscrowTx(winnerUserId, loserUserId, wager),
-    refundDuelEscrow: (userAId, userBId, wager) => refundDuelEscrowTx(userAId, userBId, wager),
+    lockDuelEscrow: (duelId, userAId, userBId, wager) => lockDuelEscrowTx(duelId, userAId, userBId, wager),
+    settleDuelEscrow: (duelId, winnerUserId, loserUserId) => settleDuelEscrowTx(duelId, winnerUserId, loserUserId),
+    refundDuelEscrow: (duelId) => refundDuelEscrowTx(duelId),
+    recoverOrphanedEscrows: () => recoverOrphanedEscrowsTx(),
     createGuild: (userId, name, tag) => createGuildTx(userId, name, tag),
     depositGuildTreasury: (userId, amt) => depositGuildTreasuryTx(userId, amt),
     getGuildByUser: (userId) => stmts.getGuildByUser.get(userId),
@@ -469,4 +586,4 @@ function createDatabase(options = {}) {
   };
 }
 
-module.exports = { createDatabase };
+module.exports = { createDatabase, hashSessionToken };

@@ -4249,15 +4249,23 @@ document.getElementById('btnHudMute').addEventListener('click', () => {
       return;
     }
     bar.classList.remove('hidden');
-    bar.innerHTML = '<span class="font-bold">Cuentas:</span> ' + accs.slice(0, 5).map(a =>
-      `<button type="button" data-acc="${a.username}" class="pixel-btn px-1.5 py-0.5 text-[10px] font-bold">${a.username} · Día ${a.save?.day || 1}</button>`
-    ).join('');
-    bar.querySelectorAll('button[data-acc]').forEach(b => {
-      b.addEventListener('click', () => {
+    bar.textContent = '';
+    const lbl = document.createElement('span');
+    lbl.className = 'font-bold';
+    lbl.textContent = 'Cuentas: ';
+    bar.appendChild(lbl);
+    accs.slice(0, 5).forEach(a => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pixel-btn px-1.5 py-0.5 text-[10px] font-bold';
+      const uname = String(a.username || '');
+      btn.textContent = `${uname} · Día ${Number(a.save?.day) || 1}`;
+      btn.addEventListener('click', () => {
         setAuthMode('login');
-        document.getElementById('usernameInput').value = b.dataset.acc;
+        document.getElementById('usernameInput').value = uname;
         document.getElementById('passwordInput').focus();
       });
+      bar.appendChild(btn);
     });
     const lastKey = localStorage.getItem(LAST_ACCOUNT_KEY);
     const all = getAllLocalAccounts();
