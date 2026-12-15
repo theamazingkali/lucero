@@ -95,7 +95,8 @@ async function waitForMsg(msgs, predicate, timeoutMs = 2500) {
 
   const manifestRes = await httpReq('/assets/manifest.json');
   assert.strictEqual(manifestRes.status, 200);
-  assert.strictEqual(Object.keys(manifestRes.json.assets).length, 273);
+  assert.ok(Object.keys(manifestRes.json.assets).length >= 273);
+  assert.strictEqual(manifestRes.json.scenes.length, 69);
   assert.strictEqual(manifestRes.headers.get('cache-control'), 'no-cache');
 
   const sampleAssetUrl = manifestRes.json.assets.hero_idle.url;

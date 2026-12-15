@@ -13,14 +13,47 @@ function touchSceneLru(sceneId) {
     const oldest = sceneLruOrder.shift();
     if (oldest && oldest !== (typeof game !== 'undefined' ? game.sceneId : null)) {
       delete images[oldest];
+      delete images[oldest + '_night'];
     }
   }
+}
+
+function clearSceneVariantCache(sceneId) {
+  if (typeof sceneVariantCache === 'undefined') return;
+  const prefix = sceneId + '__';
+  for (const k of Array.from(sceneVariantCache.keys())) {
+    if (k.startsWith(prefix)) sceneVariantCache.delete(k);
+  }
+}
+
+function ensureSceneNightLoaded(sceneId) {
+  if (!sceneId || !assetManifest || !assetManifest.assets) return Promise.resolve();
+  const nightKey = sceneId + '_night';
+  const nightEntry = assetManifest.assets[nightKey];
+  if (!nightEntry) return Promise.resolve();
+  if (images[nightKey] && images[nightKey].complete && images[nightKey].naturalWidth > 0) {
+    return Promise.resolve(images[nightKey]);
+  }
+  if (pendingSceneLoads.has(nightKey)) return pendingSceneLoads.get(nightKey);
+  const p = new Promise((resolve) => {
+    const img = new Image();
+    img.onload = img.onerror = () => {
+      pendingSceneLoads.delete(nightKey);
+      clearSceneVariantCache(sceneId);
+      resolve(img);
+    };
+    img.src = nightEntry.url;
+    images[nightKey] = img;
+  });
+  pendingSceneLoads.set(nightKey, p);
+  return p;
 }
 
 function ensureSceneLoaded(sceneId) {
   if (!sceneId || !assetManifest || !assetManifest.assets) return Promise.resolve();
   const entry = assetManifest.assets[sceneId];
   if (!entry) return Promise.resolve();
+  ensureSceneNightLoaded(sceneId);
   if (images[sceneId] && images[sceneId].complete && images[sceneId].naturalWidth > 0) {
     touchSceneLru(sceneId);
     return Promise.resolve(images[sceneId]);
@@ -47,7 +80,7 @@ function loadAllImages(onReady) {
       assetManifest = manifest;
       const initialScene = (typeof game !== 'undefined' && game.sceneId) ? game.sceneId : 'town';
       const initialEntries = Object.entries(manifest.assets).filter(([key, meta]) => {
-        return meta.category !== 'scenes' || key === initialScene;
+        return meta.category !== 'scenes' || key === initialScene || key === initialScene + '_night';
       });
       let loaded = 0;
       const total = initialEntries.length;
@@ -56,7 +89,7 @@ function loadAllImages(onReady) {
         const img = new Image();
         img.onload = img.onerror = () => {
           loaded++;
-          if (meta.category === 'scenes') touchSceneLru(key);
+          if (meta.category === 'scenes' && !key.endsWith('_night')) touchSceneLru(key);
           if (loaded === total) onReady();
         };
         img.src = meta.url;
@@ -2053,7 +2086,7 @@ function getSceneNightLightWarmth(sc, cx, cy) {
   return Math.min(1, w);
 }
 
-function buildSceneVariantCanvas(sceneId, baseImg, mode) {
+function buildSceneVariantCanvas(sceneId, baseImg, mode, skipSyntheticLights) {
   const c = document.createElement('canvas');
   c.width = CW; c.height = CH;
   const g = c.getContext('2d', { willReadFrequently: true });
@@ -2110,7 +2143,7 @@ function buildSceneVariantCanvas(sceneId, baseImg, mode) {
     dawn: 0.16,
   };
   const lightGain = lightGainByMode[mode] || 0.0;
-  const lights = lightGain > 0 ? getSceneNightLights(sceneId, SCENES[sceneId]) : [];
+  const lights = (!skipSyntheticLights && lightGain > 0) ? getSceneNightLights(sceneId, SCENES[sceneId]) : [];
 
   // Paso 3: Gradación continua cielo + terreno + iluminación cálida de lámparas y ventanas
   for (let y = 0; y < CH; y++) {
@@ -2267,7 +2300,7 @@ function buildSceneVariantCanvas(sceneId, baseImg, mode) {
   }
   g.putImageData(imgData, 0, 0);
 
-  if (mode === 'night' || mode === 'dusk' || mode === 'predawn') {
+  if (!skipSyntheticLights && (mode === 'night' || mode === 'dusk' || mode === 'predawn')) {
     const starAlpha = mode === 'night' ? 1.0 : 0.48;
     const stars = [[18,12],[42,8],[68,18],[96,10],[124,16],[156,9],[184,15],[206,11],[30,24],[82,26],[140,22],[170,25],[198,22]];
     g.save();
@@ -2317,13 +2350,50 @@ function buildSceneVariantCanvas(sceneId, baseImg, mode) {
   }
   return c;
 }
+function getNativeNightImage(sceneId) {
+  const img = images[sceneId + '_night'];
+  return (img && img.complete && img.naturalWidth > 0) ? img : null;
+}
+
+function buildNativeNightBlendCanvas(sceneId, baseImg, nightImg, mode) {
+  const blendWeights = {
+    night: 1.0,
+    dusk: 0.68,
+    predawn: 0.62,
+    sunset: 0.22,
+    evening: 0.22,
+    dawn: 0.14,
+  };
+  const nightAlpha = blendWeights[mode] || 0.0;
+  if (nightAlpha >= 0.99) return nightImg;
+  // Build clean twilight/dawn base WITHOUT synthetic light circles, then blend real artist-lit night image
+  const baseCanvas = buildSceneVariantCanvas(sceneId, baseImg, mode, true);
+  if (nightAlpha <= 0.005) return baseCanvas;
+  const c = document.createElement('canvas');
+  c.width = CW; c.height = CH;
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.drawImage(baseCanvas, 0, 0, CW, CH);
+  g.save();
+  g.globalAlpha = nightAlpha;
+  g.drawImage(nightImg, 0, 0, CW, CH);
+  g.restore();
+  return c;
+}
+
 function getSceneVariantByMode(sceneId, mode) {
   const baseImg = images[sceneId];
   if (!baseImg) return null;
   if (mode === 'noon') return baseImg;
-  const key = sceneId + '__' + mode;
+  const nightImg = getNativeNightImage(sceneId);
+  if (nightImg && mode === 'night') return nightImg;
+  const key = sceneId + '__' + mode + (nightImg ? '__nat' : '');
   if (!sceneVariantCache.has(key)) {
-    sceneVariantCache.set(key, buildSceneVariantCanvas(sceneId, baseImg, mode));
+    if (nightImg && (mode === 'dusk' || mode === 'predawn' || mode === 'sunset' || mode === 'evening' || mode === 'dawn')) {
+      sceneVariantCache.set(key, buildNativeNightBlendCanvas(sceneId, baseImg, nightImg, mode));
+    } else {
+      sceneVariantCache.set(key, buildSceneVariantCanvas(sceneId, baseImg, mode, false));
+    }
   }
   return sceneVariantCache.get(key);
 }
