@@ -127,6 +127,17 @@ function createDatabase(options = {}) {
     `),
     upgradePassword: db.prepare('UPDATE users SET password_hash = ?, legacy_salt = NULL WHERE id = ?'),
     touchLastSaved: db.prepare('UPDATE users SET last_saved = ? WHERE id = ?'),
+    updateUsername: db.prepare('UPDATE users SET username_key = ?, username = ? WHERE id = ?'),
+    deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
+    listUserSessions: db.prepare(`
+      SELECT token, created_at, expires_at
+      FROM sessions
+      WHERE user_id = ? AND expires_at > ?
+      ORDER BY created_at DESC
+    `),
+    deleteOtherUserSessions: db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?'),
+    updateCharType: db.prepare('UPDATE characters SET character_type = ?, save_json = ? WHERE user_id = ?'),
+    hasActiveEscrow: db.prepare('SELECT 1 AS found FROM duel_escrows WHERE user_a_id = ? OR user_b_id = ? LIMIT 1'),
 
     insertSession: db.prepare(`
       INSERT INTO sessions (token, user_id, username_key, expires_at, created_at)
@@ -427,6 +438,129 @@ function createDatabase(options = {}) {
     return { ok: true, userId: user.id, username: user.username, token, save };
   }
 
+  function getAccountOverview(userId, currentRawToken = '') {
+    const user = stmts.getUserById.get(userId);
+    if (!user) return null;
+    const ch = stmts.getCharByUserId.get(userId);
+    let save = {};
+    let stats = { hunger: 100, thirst: 100, energy: 100, xp: 0, level: 1 };
+    if (ch) {
+      try { save = JSON.parse(ch.save_json || '{}'); } catch { save = {}; }
+      try { stats = { ...stats, ...JSON.parse(ch.stats_json || '{}') }; } catch {}
+      save.gold = ch.gold;
+      save.character = ch.character_type;
+      save.sceneId = ch.scene_id;
+    }
+    const inv = ch ? stmts.getInventory.all(ch.char_id) : [];
+    const guild = stmts.getGuildByUser.get(userId) || null;
+    const currentHash = currentRawToken ? hashSessionToken(currentRawToken) : '';
+    const sessions = stmts.listUserSessions.all(userId, Date.now()).map((s, idx) => ({
+      index: idx + 1,
+      createdAt: s.created_at,
+      expiresAt: s.expires_at,
+      isCurrent: Boolean(currentHash && s.token === currentHash),
+    }));
+    const completedQuests = Array.isArray(save.completedQuests) ? save.completedQuests.length : 0;
+    return {
+      userId: user.id,
+      username: user.username,
+      usernameKey: user.username_key,
+      createdAt: user.created_at,
+      lastSaved: user.last_saved,
+      sessions,
+      guild,
+      character: ch ? {
+        type: ch.character_type,
+        outfit: ch.outfit,
+        sceneId: ch.scene_id,
+        gold: ch.gold,
+        stats,
+        inventoryCount: inv.reduce((acc, row) => acc + (row.qty || 0), 0),
+        distinctItems: inv.length,
+        day: Number(save.day) || 1,
+        completedQuests,
+      } : null,
+      save,
+    };
+  }
+
+  const updateProfileTx = db.transaction((userId, { username, usernameKey, character }) => {
+    const user = stmts.getUserById.get(userId);
+    if (!user) throw new Error('Cuenta no encontrada.');
+
+    let nextUsername = user.username;
+    let nextKey = user.username_key;
+    if (typeof username === 'string' && username.trim()) {
+      if (!usernameKey || usernameKey.length < 3) {
+        throw new Error('El usuario debe tener al menos 3 caracteres válidos.');
+      }
+      const existing = stmts.getUserByKey.get(usernameKey);
+      if (existing && existing.id !== userId) {
+        throw new Error('Ese nombre de usuario ya está en uso.');
+      }
+      nextUsername = username;
+      nextKey = usernameKey;
+      stmts.updateUsername.run(nextKey, nextUsername, userId);
+    }
+
+    const ch = stmts.getCharByUserId.get(userId);
+    let nextChar = ch ? ch.character_type : 'heroine';
+    if (typeof character === 'string' && character.trim()) {
+      if (!VALID_CHARS.has(character)) {
+        throw new Error('Personaje inválido.');
+      }
+      nextChar = character;
+      if (ch) {
+        let save = {};
+        try { save = JSON.parse(ch.save_json || '{}'); } catch { save = {}; }
+        save.character = nextChar;
+        stmts.updateCharType.run(nextChar, JSON.stringify(save), userId);
+      }
+    }
+
+    return { username: nextUsername, usernameKey: nextKey, character: nextChar };
+  });
+
+  async function verifyUserPassword(user, password) {
+    if (!user) {
+      await bcrypt.compare(String(password), DUMMY_BCRYPT_HASH);
+      return false;
+    }
+    if (user.legacy_salt) {
+      const legacyHex = legacyScryptHash(password, user.legacy_salt);
+      const a = Buffer.from(legacyHex, 'utf8');
+      const b = Buffer.from(String(user.password_hash), 'utf8');
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    }
+    return bcrypt.compare(String(password), user.password_hash);
+  }
+
+  async function changePassword(userId, currentPassword, newPassword, currentRawToken = '') {
+    const user = stmts.getUserById.get(userId);
+    if (!user) return { ok: false, status: 404, error: 'Cuenta no encontrada.' };
+    const valid = await verifyUserPassword(user, currentPassword);
+    if (!valid) return { ok: false, status: 401, error: 'La contraseña actual es incorrecta.' };
+    const newHash = await bcrypt.hash(String(newPassword), BCRYPT_ROUNDS);
+    stmts.upgradePassword.run(newHash, userId);
+    let revokedOthers = 0;
+    if (currentRawToken) {
+      revokedOthers = stmts.deleteOtherUserSessions.run(userId, hashSessionToken(currentRawToken)).changes;
+    }
+    return { ok: true, revokedOthers };
+  }
+
+  async function deleteAccount(userId, password) {
+    const user = stmts.getUserById.get(userId);
+    if (!user) return { ok: false, status: 404, error: 'Cuenta no encontrada.' };
+    const valid = await verifyUserPassword(user, password);
+    if (!valid) return { ok: false, status: 401, error: 'Contraseña incorrecta.' };
+    if (stmts.hasActiveEscrow.get(userId, userId)) {
+      return { ok: false, status: 409, error: 'No puedes eliminar tu cuenta mientras tienes un duelo con apuesta en curso.' };
+    }
+    stmts.deleteUser.run(userId);
+    return { ok: true, username: user.username };
+  }
+
   const transferGoldTx = db.transaction((fromUserId, toUserId, amount) => {
     const amt = Math.floor(Number(amount));
     if (!Number.isFinite(amt) || amt <= 0) throw new Error('Monto inválido');
@@ -567,6 +701,10 @@ function createDatabase(options = {}) {
     revokeSession,
     revokeAllUserSessions,
     hasRegisteredUser,
+    getAccountOverview,
+    updateAccountProfile: (userId, fields) => updateProfileTx(userId, fields),
+    changePassword,
+    deleteAccount,
     savePlayerSnapshot: (userId, saveObj) => saveSnapshotTx(userId, saveObj),
     transferGold: (fromId, toId, amt) => transferGoldTx(fromId, toId, amt),
     lockDuelEscrow: (duelId, userAId, userBId, wager) => lockDuelEscrowTx(duelId, userAId, userBId, wager),

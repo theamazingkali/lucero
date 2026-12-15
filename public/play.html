@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Lucero</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Pixelify+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --wood-ink: #24150b;
+    --wood-dark: #442a18;
+    --wood-mid: #6b4426;
+    --wood-light: #93643d;
+    --brass: #dfa948;
+    --brass-hi: #f8d98c;
+    --brass-lo: #9c6b21;
+    --parchment: #f3e3c3;
+    --parchment-hi: #fbf1da;
+    --parchment-lo: #dcc59a;
+    --parchment-card: #ead7b1;
+    --ink: #2c1a0e;
+    --ink-muted: #6b4e34;
+    --terracotta: #a64624;
+    --olive: #2f6f3e;
+    --sea: #275e80;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #1b130d; color: var(--ink); font-family: 'Pixelify Sans', 'Inter', ui-monospace, monospace;
+  }
+  canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
+  .pixel-font { font-family: 'Pixelify Sans', ui-monospace, monospace; letter-spacing: 0.015em; }
+
+  /* 16-bit Pixel SVG Icons */
+  .px-ico { display: inline-block; width: 14px; height: 14px; vertical-align: middle; image-rendering: pixelated; shape-rendering: crispEdges; flex-shrink: 0; }
+  .px-ico-sm { width: 12px; height: 12px; }
+
+  /* Pergamino enmarcado en madera tallada y remaches de latón (modales y diálogos) */
+  .pixel-box {
+    position: relative;
+    background-color: var(--parchment);
+    background-image:
+      linear-gradient(180deg, rgba(255,248,230,0.45) 0%, rgba(255,248,230,0) 14%, rgba(168,132,82,0.12) 100%);
+    color: var(--ink);
+    border: 3px solid var(--wood-mid);
+    border-radius: 0;
+    box-shadow:
+      inset 0 2px 0 0 var(--parchment-hi),
+      inset 0 -2px 0 0 var(--parchment-lo),
+      inset 2px 0 0 0 var(--parchment-hi),
+      inset -2px 0 0 0 var(--parchment-lo),
+      0 0 0 2px var(--wood-ink),
+      0 6px 0 0 rgba(28, 16, 8, 0.45);
+    image-rendering: pixelated;
+  }
+  .pixel-box.is-relic {
+    background-color: #f8ebd0;
+    border-color: var(--brass-lo);
+    box-shadow:
+      inset 0 0 0 2px var(--brass-hi),
+      inset 0 0 0 4px #e5c685,
+      0 0 0 2px var(--wood-ink),
+      0 6px 0 0 rgba(28, 16, 8, 0.5);
+  }
+  .pixel-box-title {
+    color: var(--terracotta);
+    text-shadow: 1px 1px 0 var(--parchment-hi);
+  }
+  .pixel-box-text {
+    color: var(--ink);
+    text-shadow: none;
+  }
+
+  /* Placa de madera tallada para el HUD superior y barra de estado */
+  .wood-plaque {
+    background-color: var(--wood-dark);
+    background-image: linear-gradient(180deg, #563620 0%, #442a18 55%, #372112 100%);
+    color: #fbf0d8;
+    border: 2px solid var(--brass);
+    border-radius: 0;
+    box-shadow:
+      inset 0 1px 0 0 var(--wood-light),
+      inset 0 -2px 0 0 #2b190d,
+      0 0 0 2px var(--wood-ink),
+      0 4px 0 0 rgba(22, 12, 6, 0.42);
+    image-rendering: pixelated;
+  }
+
+  /* Botones táctiles 16-bit (madera clara sobre pergamino) */
+  .pixel-btn {
+    background-color: #e6d0a4;
+    color: var(--ink);
+    border: 2px solid var(--wood-mid);
+    border-radius: 0;
+    box-shadow:
+      inset 0 2px 0 0 #f7ebd1,
+      inset 0 -2px 0 0 #c5a876,
+      0 0 0 2px var(--wood-ink);
+    font-family: 'Pixelify Sans', ui-monospace, monospace;
+    transition: background-color 0.08s, transform 0.06s;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .pixel-btn:hover { background-color: #f1dfb9; color: #1d1007; }
+  .pixel-btn:active, .pixel-btn.pressed {
+    transform: translateY(1px);
+    box-shadow: inset 0 1px 0 0 #c5a876, 0 0 0 2px var(--wood-ink);
+  }
+
+  /* Botones del HUD en madera tallada y latón */
+  .hud-btn {
+    background-color: #5a3820;
+    color: #fbf0d8;
+    border: 2px solid var(--brass);
+    border-radius: 0;
+    box-shadow:
+      inset 0 2px 0 0 #7e5332,
+      inset 0 -2px 0 0 #382112,
+      0 0 0 2px var(--wood-ink),
+      0 3px 0 0 rgba(22, 12, 6, 0.4);
+    font-family: 'Pixelify Sans', ui-monospace, monospace;
+    transition: background-color 0.08s, transform 0.06s;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    text-shadow: 1px 1px 0 var(--wood-ink);
+  }
+  .hud-btn:hover { background-color: #704729; color: #fffaf0; border-color: var(--brass-hi); }
+  .hud-btn:active, .hud-btn.pressed {
+    transform: translateY(1px);
+    box-shadow: inset 0 1px 0 0 #382112, 0 0 0 2px var(--wood-ink);
+  }
+
+  /* Botón primario terracota / dorado */
+  .pixel-btn-primary {
+    background-color: #c25b2a;
+    color: #fff8ea;
+    border-color: #6b2910;
+    box-shadow:
+      inset 0 2px 0 0 #e68850,
+      inset 0 -2px 0 0 #8f3c16,
+      0 0 0 2px var(--wood-ink);
+    text-shadow: 1px 1px 0 #57210c;
+  }
+  .pixel-btn-primary:hover { background-color: #d46935; color: #ffffff; }
+
+  .pixel-overlay-bg { background-color: rgba(30, 20, 12, 0.72); }
+
+  .pixel-input {
+    background-color: #fbf3e2;
+    color: var(--ink);
+    border: 2px solid var(--wood-mid);
+    border-radius: 0;
+    box-shadow: inset 0 2px 0 0 #dfd0b2;
+    font-family: 'Pixelify Sans', ui-monospace, monospace;
+    outline: none;
+    user-select: text; -webkit-user-select: text;
+  }
+  .pixel-input::placeholder { color: #8c7253; }
+  .pixel-input:focus { border-color: var(--terracotta); background-color: #fffaf0; }
+
+  .char-card {
+    background-color: var(--parchment-card);
+    border: 2px solid #9c7b53;
+    box-shadow: inset 0 2px 0 0 #f7ebd1, inset 0 -2px 0 0 #cfb687;
+    cursor: pointer;
+    transition: border-color 0.08s, background-color 0.08s;
+  }
+  .char-card:hover { border-color: var(--wood-mid); background-color: #f4e5c7; }
+  .char-card.selected {
+    background-color: #faefd5;
+    border-color: var(--terracotta);
+    box-shadow: inset 0 0 0 2px var(--brass), 0 0 0 2px var(--wood-ink);
+  }
+
+  .chat-msg {
+    background-color: rgba(244, 229, 198, 0.94);
+    border: 2px solid var(--wood-mid);
+    border-left: 4px solid var(--terracotta);
+    color: var(--ink);
+    box-shadow: 0 2px 0 0 rgba(28, 16, 8, 0.35);
+    transition: opacity 0.6s ease;
+  }
+  .chat-msg.sys {
+    border-left-color: var(--olive);
+    background-color: rgba(235, 241, 222, 0.94);
+    color: #214528;
+  }
+
+  /* Etiquetas flotantes en el mundo (estilo cartelito de pergamino y madera) */
+  .speech-bubble {
+    background-color: #fbf0d8;
+    color: var(--ink);
+    border: 2px solid var(--wood-mid);
+    box-shadow: inset 0 1px 0 0 #ffffff, inset 0 -1px 0 0 #d6be90, 0 0 0 2px var(--wood-ink), 0 3px 0 0 rgba(28, 16, 8, 0.35);
+    text-shadow: none;
+    white-space: nowrap;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .nametag {
+    color: #fff8e8;
+    text-shadow: 1px 1px 0 #24150b, -1px -1px 0 #24150b, 1px -1px 0 #24150b, -1px 1px 0 #24150b, 0 2px 0 #24150b;
+    white-space: nowrap;
+  }
+  /* Indicador sutil minimalista [E] sobre la cabeza al acercarse a algo interactivo */
+  .interact-pip {
+    width: 20px; height: 20px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background-color: #fbf0d8;
+    color: #2c1a0e;
+    border: 2px solid #6b4426;
+    box-shadow: inset 0 1px 0 0 #ffffff, inset 0 -2px 0 0 #d4bc8e, 0 0 0 2px #24150b, 0 3px 0 0 rgba(28, 16, 8, 0.4);
+    font-size: 11px; font-weight: 700; line-height: 1;
+    animation: pixelBob 0.85s steps(2, end) infinite;
+  }
+
+  /* Barras vitales 16-bit con brillo superior pixelado */
+  .vital-track {
+    width: 54px; height: 9px;
+    background: #23140a;
+    border: 1px solid #9c7446;
+    box-shadow: inset 0 2px 0 0 #140b05;
+    overflow: hidden;
+    position: relative;
+  }
+  .vital-fill {
+    height: 100%;
+    box-shadow: inset 0 2px 0 0 rgba(255,255,255,0.35), inset 0 -1px 0 0 rgba(0,0,0,0.28);
+    transition: width 0.2s steps(12, end);
+  }
+
+  .wheel-item:hover { background-color: #f6e7c7; border-color: var(--terracotta); z-index: 5; }
+  @keyframes pixelBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(2px); } }
+  .pixel-caret { display: inline-block; animation: pixelBob 0.75s steps(2, end) infinite; }
+
+  /* Scrollbars pixelados en madera y pergamino */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #dcc59a; border-left: 1px solid #a8875b; }
+  ::-webkit-scrollbar-thumb { background: #7a5031; border: 1px solid #24150b; }
+  ::-webkit-scrollbar-thumb:hover { background: #93643d; }
+
+  /* === UI REFINEMENT & MOBILE CONTROLS === */
+  html, body {
+    height: 100dvh;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .readable-text {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    letter-spacing: 0;
+    line-height: 1.48;
+  }
+  #dialogueText, #npcGreeting, #questList p, #invGrid p, #chatFeed {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    line-height: 1.45;
+  }
+  .kbd-cap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 3px;
+    font-family: 'Pixelify Sans', ui-monospace, monospace;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    color: #2c1a0e;
+    background: #f5e6c8;
+    border: 1px solid #8c653e;
+    box-shadow: inset 0 -1px 0 #cbb082, 0 1px 0 #24150b;
+  }
+  .hud-btn .kbd-hint {
+    font-size: 10px;
+    opacity: 0.88;
+    color: #f8d98c;
+  }
+  .hud-btn.is-active {
+    background-color: #b84e24;
+    border-color: #f8d98c;
+    color: #fffaf0;
+    box-shadow: inset 0 2px 0 0 #e68850, inset 0 -2px 0 0 #7a2f12, 0 0 0 2px var(--wood-ink), 0 0 8px rgba(248, 217, 140, 0.45);
+  }
+  .vital-track {
+    width: 52px; height: 10px;
+  }
+  .vital-track.is-low {
+    border-color: #ef4444;
+    box-shadow: 0 0 6px rgba(239, 68, 68, 0.55);
+  }
+
+  /* Desktop contextual bottom-right bar */
+  #desktopActionBar {
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+  .ctx-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 7px;
+    background: rgba(54, 34, 19, 0.92);
+    color: #fbf0d8;
+    border: 1px solid #9c6b21;
+    font-size: 11px; font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.08s, border-color 0.08s;
+  }
+  .ctx-chip:hover { background: #6b4426; border-color: #f8d98c; color: #fffaf0; }
+  .ctx-chip.is-combat { border-color: #dfa948; background: rgba(92, 42, 22, 0.94); }
+
+  /* Emote Quick Bar */
+  #emoteQuickBar {
+    z-index: 35;
+    max-width: min(94vw, 620px);
+  }
+  #emoteQuickBar .emote-pill {
+    min-height: 32px;
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+
+  /* === MOBILE / TOUCH CONTROLS === */
+  .touch-active .kbd-hint { display: none !important; }
+  .touch-active #desktopActionBar { display: none !important; }
+
+  /* Portrait phone: dedicated carved-wood deck below the game canvas (zero overlap!) */
+  #stageWrap.mobile-portrait-deck {
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: center;
+    padding-top: max(6px, env(safe-area-inset-top));
+    background: radial-gradient(circle at 50% 25%, #2b1d13 0%, #170f0a 100%);
+  }
+  #stageWrap.mobile-portrait-deck #canvasFrame {
+    flex-shrink: 0;
+  }
+  #mobileControls {
+    display: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  #stageWrap.touch-active #mobileControls {
+    display: flex;
+  }
+
+  /* Portrait deck styling */
+  #stageWrap.mobile-portrait-deck #mobileControls {
+    position: relative;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 176px;
+    max-height: 245px;
+    margin-top: auto;
+    padding: 10px max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-right));
+    background: linear-gradient(180deg, #321f12 0%, #22140b 100%);
+    border-top: 2px solid var(--brass-lo);
+    box-shadow: inset 0 2px 0 rgba(248, 217, 140, 0.16);
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    z-index: 25;
+  }
+
+  /* Landscape phone / tablet: clean translucent floating thumb pads */
+  #stageWrap.mobile-landscape-float #mobileControls {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 8px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    z-index: 25;
+  }
+  #stageWrap.mobile-landscape-float .mob-top-strip {
+    position: fixed;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: auto;
+  }
+  #stageWrap.mobile-landscape-float .mob-main-row {
+    width: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+  #stageWrap.mobile-landscape-float .mob-pad-left,
+  #stageWrap.mobile-landscape-float .mob-pad-right {
+    pointer-events: auto;
+    opacity: 0.88;
+  }
+
+  /* Ergonomic Touch Buttons */
+  .touch-btn {
+    touch-action: none;
+    min-width: 48px;
+    min-height: 48px;
+    padding: 4px 8px;
+    background: linear-gradient(180deg, #654026 0%, #4b2e1a 100%);
+    color: #fbf0d8;
+    border: 2px solid var(--brass);
+    box-shadow: inset 0 2px 0 #8a5c38, inset 0 -2px 0 #2e1b0e, 0 0 0 2px var(--wood-ink), 0 4px 0 rgba(15, 8, 4, 0.55);
+    font-family: 'Pixelify Sans', ui-monospace, monospace;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    line-height: 1;
+    cursor: pointer;
+    transition: transform 0.05s, background-color 0.06s, border-color 0.06s;
+  }
+  .touch-btn .tb-ico { font-size: 16px; font-weight: 700; line-height: 1; }
+  .touch-btn .tb-lbl { font-size: 9px; font-weight: 700; letter-spacing: 0.02em; color: #f3dfb8; opacity: 0.92; }
+  .touch-btn:active, .touch-btn.pressed {
+    transform: translateY(2px) scale(0.96);
+    background: linear-gradient(180deg, #7c4f2e 0%, #5c381f 100%);
+    border-color: var(--brass-hi);
+    box-shadow: inset 0 1px 0 #2e1b0e, 0 0 0 2px var(--wood-ink);
+  }
+  .touch-btn.is-primary {
+    background: linear-gradient(180deg, #cf622e 0%, #a34319 100%);
+    border-color: #f8d98c;
+    box-shadow: inset 0 2px 0 #ed945f, inset 0 -2px 0 #6e290d, 0 0 0 2px var(--wood-ink), 0 4px 0 rgba(15, 8, 4, 0.55);
+  }
+  .touch-btn.is-primary:active, .touch-btn.is-primary.pressed {
+    background: linear-gradient(180deg, #df723c 0%, #b54d20 100%);
+  }
+  .touch-btn.is-parry {
+    background: linear-gradient(180deg, #326486 0%, #21455f 100%);
+    border-color: #93d5f8;
+    box-shadow: inset 0 2px 0 #5b9ac2, inset 0 -2px 0 #162e40, 0 0 0 2px var(--wood-ink), 0 4px 0 rgba(15, 8, 4, 0.55);
+  }
+  .touch-btn.is-parry.pressed {
+    border-color: #fef08a;
+    box-shadow: 0 0 12px rgba(254, 240, 138, 0.65), 0 0 0 2px var(--wood-ink);
+  }
+  .touch-btn.is-toggle-on {
+    background: linear-gradient(180deg, #c25b2a 0%, #8f3c16 100%);
+    border-color: #fef08a;
+  }
+  .touch-dpad-track {
+    touch-action: none;
+    display: flex;
+    align-items: stretch;
+    background: #2b190d;
+    border: 2px solid var(--brass);
+    box-shadow: 0 0 0 2px var(--wood-ink), 0 4px 0 rgba(15, 8, 4, 0.55);
+  }
+  .touch-dpad-half {
+    touch-action: none;
+    width: 62px;
+    height: 58px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(180deg, #5e3b22 0%, #442a18 100%);
+    color: #fbf0d8;
+    font-family: 'Pixelify Sans', ui-monospace, monospace;
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.05s;
+  }
+  .touch-dpad-half + .touch-dpad-half {
+    border-left: 2px solid #24150b;
+  }
+  .touch-dpad-half.pressed {
+    background: linear-gradient(180deg, #8a5833 0%, #6b4123 100%);
+    color: #fef08a;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,0.45);
+  }
+  .mob-pill-btn {
+    touch-action: none;
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #4b2e1a;
+    color: #fbf0d8;
+    border: 2px solid var(--brass-lo);
+    box-shadow: 0 0 0 1px var(--wood-ink), 0 2px 0 rgba(15, 8, 4, 0.45);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+  }
+  .mob-pill-btn.is-active {
+    background: #b84e24;
+    border-color: #f8d98c;
+    color: #fffaf0;
+  }
+
+  /* Compact HUD on small screens */
+  @media (max-width: 640px) {
+    .vital-track { width: 34px; height: 8px; }
+    #topHud .hud-btn { padding: 4px 6px; min-height: 30px; min-width: 30px; }
+    #hudClock { font-size: 10px; }
+    #zoneToast, #floatingNotice { top: 46px; font-size: 11px; }
+    #chatContainer { bottom: 6px; left: 6px; width: min(260px, calc(100% - 12px)); }
+    #dialogueBox { bottom: 6px; left: 6px; right: 6px; padding: 10px 12px; }
+  }
+
+
+  /* Portrait phone: unobstructed game canvas framed between fixed Top HUD and Bottom Control Deck,
+     plus full-viewport modals so Login, Mochila, Mapa, Encargos y Diálogos son 100% legibles! */
+  #stageWrap.mobile-portrait-deck {
+    justify-content: center;
+    padding-top: calc(76px + env(safe-area-inset-top));
+  }
+  #stageWrap.mobile-portrait-deck #topHud {
+    position: fixed;
+    top: max(6px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    z-index: 30;
+  }
+  #stageWrap.mobile-portrait-deck #zoneToast,
+  #stageWrap.mobile-portrait-deck #floatingNotice {
+    position: fixed;
+    top: calc(82px + env(safe-area-inset-top));
+  }
+  #stageWrap.mobile-portrait-deck #dialogueBox {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: calc(192px + env(safe-area-inset-bottom));
+    z-index: 38;
+  }
+  #stageWrap.mobile-portrait-deck #emoteQuickBar {
+    position: fixed;
+    left: 50%;
+    bottom: calc(192px + env(safe-area-inset-bottom));
+    z-index: 38;
+  }
+  #stageWrap.mobile-portrait-deck #chatContainer {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    bottom: calc(190px + env(safe-area-inset-bottom));
+    z-index: 34;
+  }
+  #stageWrap.touch-active #entryOverlay,
+  #stageWrap.touch-active #invOverlay,
+  #stageWrap.touch-active #questOverlay,
+  #stageWrap.touch-active #mapOverlay,
+  #stageWrap.touch-active #npcOverlay,
+  #stageWrap.touch-active #cookingOverlay,
+  #stageWrap.touch-active #wardrobeOverlay,
+  #stageWrap.touch-active #socialWheelOverlay,
+  #stageWrap.touch-active #helpOverlay,
+  #stageWrap.touch-active #winModal {
+    position: fixed;
+    inset: 0;
+    padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
+
+</style>
+</head>
+<body class="h-screen w-screen overflow-hidden bg-[#1b130d]">
+
+<main id="stageWrap" class="relative w-full h-full flex items-center justify-center overflow-hidden bg-[#1b130d]">
+  <div id="canvasFrame" class="relative overflow-hidden bg-[#1b130d] flex items-center justify-center shadow-2xl border-2 border-[#4e321e]">
+    <canvas id="gameCanvas" width="224" height="128"></canvas>
+
+    <!-- HUD SUPERIOR EN MADERA TALLADA Y LATÓN (ICONOS PIXEL ART 16-BIT) -->
+    <div id="topHud" class="hidden absolute top-1.5 left-1.5 right-1.5 sm:top-2 sm:left-2 sm:right-2 z-20 flex flex-wrap items-start justify-between gap-1.5 pointer-events-none">
+      <div class="flex flex-col gap-1 pointer-events-auto max-w-full">
+        <div class="wood-plaque px-2 sm:px-2.5 py-1 flex flex-wrap items-center gap-1.5 sm:gap-2.5 text-[11px]">
+          <div class="flex items-center gap-1" title="Hambre">
+            <svg class="px-ico" viewBox="0 0 12 12"><rect x="4" y="2" width="5" height="5" fill="#d96b38"/><rect x="5" y="3" width="2" height="2" fill="#f5a26b"/><rect x="3" y="4" width="5" height="4" fill="#b84c20"/><rect x="2" y="7" width="3" height="2" fill="#f5e6c8"/><rect x="1" y="8" width="2" height="2" fill="#e2cca3"/></svg>
+            <div id="trackHunger" class="vital-track"><div id="barHunger" class="vital-fill bg-[#e07a32]" style="width:88%"></div></div>
+          </div>
+          <div class="flex items-center gap-1" title="Sed">
+            <svg class="px-ico" viewBox="0 0 12 12"><rect x="5" y="1" width="2" height="2" fill="#7dd3fc"/><rect x="4" y="3" width="4" height="2" fill="#38bdf8"/><rect x="3" y="5" width="6" height="4" fill="#0284c7"/><rect x="4" y="9" width="4" height="2" fill="#0369a1"/><rect x="4" y="5" width="2" height="2" fill="#bae6fd"/></svg>
+            <div id="trackThirst" class="vital-track"><div id="barThirst" class="vital-fill bg-[#45a2cf]" style="width:88%"></div></div>
+          </div>
+          <div class="flex items-center gap-1" title="Energía">
+            <svg class="px-ico" viewBox="0 0 12 12"><rect x="6" y="1" width="3" height="2" fill="#fde047"/><rect x="4" y="3" width="4" height="2" fill="#facc15"/><rect x="3" y="5" width="6" height="2" fill="#eab308"/><rect x="5" y="7" width="3" height="2" fill="#facc15"/><rect x="4" y="9" width="2" height="2" fill="#ca8a04"/></svg>
+            <div id="trackEnergy" class="vital-track"><div id="barEnergy" class="vital-fill bg-[#6eb856]" style="width:95%"></div></div>
+          </div>
+          <span class="flex items-center gap-1 font-bold text-[#f8d98c] pl-0.5" title="Monedas">
+            <svg class="px-ico px-ico-sm" viewBox="0 0 12 12"><rect x="3" y="2" width="6" height="8" fill="#dfa948"/><rect x="2" y="3" width="8" height="6" fill="#f8d98c"/><rect x="4" y="3" width="4" height="6" fill="#eab308"/><rect x="5" y="4" width="2" height="4" fill="#fef08a"/></svg>
+            <span id="hudGold">60</span>
+          </span>
+          <button id="btnHudWeather" type="button" class="flex items-center gap-1 text-[#f3e3c3] hover:text-[#f8d98c] border-l border-[#7a5031] pl-1.5 sm:pl-2 cursor-pointer" title="Hora y clima (clic para cambiar fase)"><span id="hudWeatherIcon"></span><span id="hudClock">Día 1 · 09:00</span></button>
+        </div>
+        <div id="hudQuestTracker" class="hidden speech-bubble readable-text px-2.5 py-0.5 text-[11px] max-w-[min(320px,62vw)] truncate"></div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-end gap-1 sm:gap-1.5 pointer-events-auto">
+        <button id="btnHudInv" type="button" class="hud-btn px-2 py-1 text-[11px] font-bold" title="Mochila [I]">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="4" y="1" width="4" height="2" fill="#dfa948"/><rect x="2" y="3" width="8" height="7" fill="#a65b2a"/><rect x="3" y="4" width="6" height="3" fill="#c97a3e"/><rect x="5" y="6" width="2" height="2" fill="#f8d98c"/><rect x="2" y="9" width="8" height="2" fill="#6b3818"/></svg>
+          <span class="kbd-hint">I</span>
+        </button>
+        <button id="btnHudQuest" type="button" class="hud-btn px-2 py-1 text-[11px] font-bold" title="Encargos [Q]">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="3" y="1" width="7" height="9" fill="#f3e3c3"/><rect x="2" y="2" width="2" height="8" fill="#d4bc8e"/><rect x="4" y="3" width="4" height="1" fill="#6b4426"/><rect x="4" y="5" width="5" height="1" fill="#6b4426"/><rect x="4" y="7" width="3" height="1" fill="#a64624"/><rect x="2" y="9" width="8" height="2" fill="#c5a46d"/></svg>
+          <span class="kbd-hint">Q</span>
+        </button>
+        <button id="btnHudEmotes" type="button" class="hud-btn px-2 py-1 text-[11px] font-bold" title="Expresiones [V / 1–7]">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="3" y="2" width="6" height="8" fill="#f8d98c"/><rect x="2" y="3" width="8" height="6" fill="#f8d98c"/><rect x="4" y="4" width="1" height="2" fill="#2c1a0e"/><rect x="7" y="4" width="1" height="2" fill="#2c1a0e"/><rect x="4" y="7" width="4" height="1" fill="#a64624"/><rect x="5" y="8" width="2" height="1" fill="#a64624"/></svg>
+          <span class="kbd-hint">V</span>
+        </button>
+        <button id="btnHudGuard" type="button" class="hud-btn px-2 py-1 text-[11px] font-bold" title="Modo Combate / Guardia [G]">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="8" y="1" width="2" height="2" fill="#e5e7eb"/><rect x="7" y="2" width="2" height="2" fill="#cbd5e1"/><rect x="6" y="3" width="2" height="2" fill="#cbd5e1"/><rect x="5" y="4" width="2" height="2" fill="#94a3b8"/><rect x="3" y="6" width="4" height="1" fill="#dfa948"/><rect x="4" y="7" width="2" height="2" fill="#8b5a2b"/><rect x="2" y="9" width="2" height="2" fill="#dfa948"/></svg>
+          <span class="kbd-hint">G</span>
+        </button>
+        <button id="btnHudSocial" type="button" class="hud-btn px-2 py-1 text-[11px] font-bold" title="Ruleta Social [R]">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="3" width="3" height="3" fill="#e05a47"/><rect x="7" y="3" width="3" height="3" fill="#e05a47"/><rect x="2" y="5" width="8" height="2" fill="#e05a47"/><rect x="3" y="7" width="6" height="2" fill="#c23e2d"/><rect x="5" y="9" width="2" height="2" fill="#9e2a1c"/><rect x="3" y="4" width="1" height="1" fill="#ffb8ad"/></svg>
+          <span class="kbd-hint">R</span>
+        </button>
+        <button id="btnHudMap" type="button" class="hud-btn px-2 py-1 text-[11px] font-bold" title="Mapa y Personaje [M]">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="1" y="2" width="3" height="8" fill="#e8d4ab"/><rect x="4" y="3" width="4" height="8" fill="#d4bc8e"/><rect x="8" y="2" width="3" height="8" fill="#f3e3c3"/><rect x="2" y="4" width="2" height="2" fill="#6eb856"/><rect x="5" y="5" width="2" height="3" fill="#45a2cf"/><rect x="8" y="4" width="2" height="2" fill="#c25b2a"/></svg>
+          <span class="kbd-hint">M</span>
+        </button>
+        <button id="btnHudChat" type="button" class="hud-btn px-2 py-1 text-[11px] font-bold" title="Chat [T]">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="1" y="2" width="10" height="6" fill="#f3e3c3"/><rect x="2" y="3" width="8" height="4" fill="#fbf1da"/><rect x="3" y="8" width="2" height="2" fill="#f3e3c3"/><rect x="3" y="4" width="6" height="1" fill="#6b4426"/><rect x="3" y="6" width="4" height="1" fill="#6b4426"/></svg>
+          <span class="kbd-hint">T</span>
+        </button>
+        <button id="btnHudMute" type="button" class="hud-btn px-2 py-1 text-[11px] font-bold" title="Audio [N]">
+          <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="4" width="2" height="4" fill="#f3e3c3"/><rect x="4" y="3" width="2" height="6" fill="#dfa948"/><rect x="6" y="2" width="1" height="8" fill="#dfa948"/><rect x="8" y="4" width="1" height="4" fill="#7dd3fc"/><rect x="10" y="3" width="1" height="6" fill="#38bdf8"/></svg>
+        </button>
+        <button id="btnHudHelp" type="button" class="hud-btn px-2 py-1 text-[11px] font-bold" title="Controles y Guía [?]">
+          <span>?</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- AVISOS FLOTANTES -->
+    <div id="zoneToast" class="pointer-events-none opacity-0 transition-opacity duration-500 absolute top-14 left-3 wood-plaque pixel-font px-3 py-1 text-xs font-semibold text-[#f8d98c] z-20"></div>
+    <div id="floatingNotice" class="pointer-events-none opacity-0 transition-opacity duration-300 absolute top-14 left-1/2 -translate-x-1/2 pixel-box pixel-font px-3.5 py-1 text-xs font-bold text-[#2c1a0e] z-30 whitespace-nowrap"></div>
+    <div id="inviteBanner" class="hidden absolute top-24 left-1/2 -translate-x-1/2 pixel-box is-relic pixel-font px-3.5 py-1.5 text-xs font-bold text-[#7a3318] z-30"></div>
+
+    <!-- OVERLAY ESPACIO MUNDO -->
+    <div id="worldOverlay" class="pointer-events-none absolute inset-0 overflow-hidden z-10"></div>
+
+    <!-- BARRA CONTEXTUAL DE ESCRITORIO (EXPLORACIÓN / COMBATE) -->
+    <div id="desktopActionBar" class="hidden absolute bottom-2.5 right-2.5 z-20 flex flex-wrap items-center justify-end gap-1 pointer-events-auto">
+      <div id="ctxExploreGroup" class="flex items-center gap-1">
+        <button type="button" data-ctx="guard" class="ctx-chip" title="Activar guardia con espada"><span class="kbd-cap">G</span><span>Combate</span></button>
+        <button type="button" data-ctx="emotes" class="ctx-chip" title="Abrir expresiones"><span class="kbd-cap">V</span><span>Expresiones</span></button>
+        <button type="button" data-ctx="swap" class="ctx-chip" title="Cambiar personaje"><span class="kbd-cap">C</span><span>Personaje</span></button>
+        <button type="button" data-ctx="help" class="ctx-chip" title="Ver todos los controles"><span class="kbd-cap">?</span><span>Guía</span></button>
+      </div>
+      <div id="ctxCombatGroup" class="hidden flex flex-wrap items-center justify-end gap-1">
+        <span class="ctx-chip is-combat text-[#f8d98c] font-bold cursor-default">⚔ GUARDIA</span>
+        <button type="button" data-ctx="sword" class="ctx-chip is-combat"><span class="kbd-cap">J</span><span>Espada</span></button>
+        <button type="button" data-ctx="kick" class="ctx-chip is-combat"><span class="kbd-cap">K</span><span>Patada</span></button>
+        <button type="button" data-ctx="mixed" class="ctx-chip is-combat"><span class="kbd-cap">L</span><span>Combo</span></button>
+        <button type="button" data-ctx="parry" class="ctx-chip is-combat"><span class="kbd-cap">F</span><span>Parry/Bloq</span></button>
+        <button type="button" data-ctx="backdash" class="ctx-chip is-combat"><span class="kbd-cap">Q</span><span>Esquive</span></button>
+        <button type="button" data-ctx="flip" class="ctx-chip is-combat"><span class="kbd-cap">X</span><span>Girar</span></button>
+        <button type="button" data-ctx="guard" class="ctx-chip"><span class="kbd-cap">G</span><span>Envainar</span></button>
+      </div>
+    </div>
+
+    <!-- CHAT PIXEL -->
+    <div id="chatContainer" class="absolute bottom-3 left-3 z-20 flex flex-col gap-1.5 w-[min(320px,calc(100%-24px))] pointer-events-none">
+      <div id="chatFeed" class="flex flex-col gap-1 max-h-32 overflow-hidden"></div>
+      <form id="chatForm" class="hidden pointer-events-auto flex items-center gap-1.5 pixel-box p-1.5">
+        <input id="chatInput" type="text" maxlength="140" autocomplete="off" placeholder="Escribe un mensaje... [Enter]" class="pixel-input flex-1 min-w-0 px-2 py-1 text-xs sm:text-sm" />
+        <button type="submit" class="pixel-btn pixel-btn-primary px-2.5 py-1 text-xs font-bold shrink-0">Enviar</button>
+      </form>
+    </div>
+
+    <!-- PANTALLA DE LOGIN Y REGISTRO (CUENTAS PERSISTENTES) -->
+    <div id="entryOverlay" class="absolute inset-0 pixel-overlay-bg p-3 sm:p-4 flex items-center justify-center overflow-y-auto z-40">
+      <form id="entryForm" class="w-full max-w-md pixel-box pixel-font p-4 sm:p-5">
+        <div class="text-center pb-2 mb-2.5 border-b-2 border-[#c5a876]">
+          <div class="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-widest text-[#7a5031] font-bold mb-0.5">
+            <span>✦</span><span>Crónica Costera · 16-Bit</span><span>✦</span>
+          </div>
+          <h1 class="pixel-box-title text-2xl sm:text-3xl font-bold tracking-wide leading-none">Lucero</h1>
+          <p class="text-[11px] text-[#6b4e34] mt-1">56 zonas · 12 interiores · Hora y clima · Progreso por cuenta</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 mb-2.5">
+          <button id="tabAuthLogin" type="button" class="pixel-btn pixel-btn-primary py-1 text-xs font-bold">Iniciar sesión</button>
+          <button id="tabAuthRegister" type="button" class="pixel-btn py-1 text-xs font-bold">Crear cuenta</button>
+        </div>
+
+        <div id="savedAccountsBar" class="hidden mb-2 flex flex-wrap items-center gap-1 text-[10px] text-[#6b4e34]"></div>
+
+        <div id="charPickWrap" class="hidden grid grid-cols-4 gap-1.5 mb-2.5">
+          <button type="button" data-pick="heroine" class="char-card selected p-1 flex flex-col items-center gap-0.5">
+            <canvas id="previewHeroine" width="48" height="48" class="w-12 h-12"></canvas>
+            <span class="text-[11px] font-bold text-[#7a3318]">Clara</span>
+          </button>
+          <button type="button" data-pick="hero" class="char-card p-1 flex flex-col items-center gap-0.5">
+            <canvas id="previewHero" width="48" height="48" class="w-12 h-12"></canvas>
+            <span class="text-[11px] font-bold text-[#7a3318]">Viajero</span>
+          </button>
+          <button type="button" data-pick="marina" class="char-card p-1 flex flex-col items-center gap-0.5">
+            <canvas id="previewMarina" width="48" height="48" class="w-12 h-12"></canvas>
+            <span class="text-[11px] font-bold text-[#7a3318]">Marina</span>
+          </button>
+          <button type="button" data-pick="adrian" class="char-card p-1 flex flex-col items-center gap-0.5">
+            <canvas id="previewAdrian" width="48" height="48" class="w-12 h-12"></canvas>
+            <span class="text-[11px] font-bold text-[#7a3318]">Adrián</span>
+          </button>
+        </div>
+
+        <div class="space-y-2 mb-3">
+          <div>
+            <label for="usernameInput" class="block text-xs font-bold text-[#5a3820] mb-0.5">Usuario</label>
+            <input id="usernameInput" type="text" minlength="3" maxlength="18" required autocomplete="username" placeholder="Tu nombre de usuario..." class="pixel-input w-full px-2.5 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label for="passwordInput" class="block text-xs font-bold text-[#5a3820] mb-0.5">Contraseña</label>
+            <input id="passwordInput" type="password" minlength="4" maxlength="32" required autocomplete="current-password" placeholder="Mínimo 4 caracteres..." class="pixel-input w-full px-2.5 py-1.5 text-sm" />
+          </div>
+          <div id="authError" class="hidden text-xs font-bold text-[#a62c24] bg-[#fae2dc] border border-[#c25b2a] px-2 py-1"></div>
+          <details class="text-[11px] text-[#6b4e34]">
+            <summary class="cursor-pointer hover:text-[#a64624] font-semibold">Servidor multijugador opcional (wss://)</summary>
+            <input id="serverInput" type="text" autocomplete="off" placeholder="Vacío = guardado local / servidor actual" class="pixel-input w-full mt-1 px-2.5 py-1 text-xs" />
+          </details>
+        </div>
+
+        <button id="btnAuthSubmit" type="submit" class="pixel-btn pixel-btn-primary w-full py-2 text-sm sm:text-base font-bold tracking-wide">Iniciar sesión</button>
+        <p class="readable-text text-[11px] text-center text-[#6b4e34] mt-2">A/D Mover · W Saltar · E Interactuar · G Combate · V / 1–7 Expresiones · I Mochila · M Mapa · ? Guía</p>
+      </form>
+    </div>
+
+    <!-- CAJA DE DIÁLOGO (PERGAMINO ENMARCADO EN MADERA) -->
+    <div id="dialogueBox" class="hidden absolute bottom-3 left-3 right-3 sm:left-5 sm:right-5 pixel-box pixel-font px-4 py-3 z-30 cursor-pointer">
+      <div class="flex items-center justify-between gap-2 pb-1.5 mb-1.5 border-b-2 border-[#c5a876]">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="dialogueIcon" class="inline-block w-2.5 h-2.5 bg-[#dfa948] border-2 border-[#442a18] shrink-0"></span>
+          <div id="dialogueTitle" class="pixel-box-title text-sm sm:text-base font-bold truncate"></div>
+        </div>
+        <button id="btnCloseDialogue" type="button" class="pixel-btn shrink-0 text-xs font-bold px-2.5 py-0.5">
+          <span>E</span><span class="pixel-caret text-[#a64624]">▼</span>
+        </button>
+      </div>
+      <p id="dialogueText" class="pixel-box-text text-sm leading-snug min-h-[2.2em]"></p>
+    </div>
+
+    <!-- RULETA RADIAL SOCIAL (R) -->
+    <div id="socialWheelOverlay" class="hidden absolute inset-0 pixel-overlay-bg z-40 flex flex-col items-center justify-center p-3">
+      <div class="wood-plaque px-4 py-1.5 text-center mb-3">
+        <div class="text-base sm:text-lg font-bold text-[#f8d98c]">Círculo de Interacciones [R]</div>
+        <div id="socialWheelSub" class="text-[11px] text-[#e7d4b3]"></div>
+      </div>
+      <div class="relative w-[290px] h-[290px] flex items-center justify-center">
+        <div class="w-20 h-20 rounded-full border-2 border-[#dfa948] bg-[#442a18]/95 shadow-lg flex flex-col items-center justify-center text-center p-1">
+          <span class="text-xs font-bold text-[#f8d98c]">R</span>
+          <span class="text-[9px] text-[#e7d4b3] leading-tight">Elige 1–0</span>
+        </div>
+        <div id="socialWheelRing" class="absolute inset-0"></div>
+      </div>
+      <div class="flex flex-wrap justify-center gap-1.5 mt-2 max-w-md">
+        <button type="button" data-pose="sit" class="hud-btn px-2.5 py-1 text-[11px] font-bold">Sentarse [X]</button>
+        <button type="button" data-pose="wave" class="hud-btn px-2.5 py-1 text-[11px] font-bold">Saludar</button>
+        <button type="button" data-pose="cheer" class="hud-btn px-2.5 py-1 text-[11px] font-bold">Celebrar</button>
+        <button type="button" data-pose="music" class="hud-btn px-2.5 py-1 text-[11px] font-bold">Guitarra</button>
+        <button type="button" data-pose="yawn" class="hud-btn px-2.5 py-1 text-[11px] font-bold">Bostezar</button>
+        <button type="button" data-pose="nap" class="hud-btn px-2.5 py-1 text-[11px] font-bold">Siesta</button>
+      </div>
+      <button id="btnCloseWheel" type="button" class="hud-btn mt-2 px-4 py-1.5 text-xs font-bold">Cerrar [Esc / R]</button>
+    </div>
+
+    <!-- COCINA PASO A PASO -->
+    <div id="cookingOverlay" class="hidden absolute inset-0 pixel-overlay-bg z-40 flex items-center justify-center p-2 sm:p-4">
+      <div class="w-full max-w-2xl max-h-full pixel-box p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b-2 border-[#c5a876]">
+          <div>
+            <h2 class="pixel-box-title text-base sm:text-lg font-bold flex items-center gap-1.5">
+              <svg class="px-ico" viewBox="0 0 12 12"><rect x="2" y="5" width="7" height="4" fill="#442a18"/><rect x="3" y="6" width="5" height="2" fill="#e07a32"/><rect x="9" y="6" width="3" height="2" fill="#6b4426"/><rect x="4" y="2" width="1" height="2" fill="#93643d"/><rect x="6" y="1" width="1" height="3" fill="#93643d"/></svg>
+              <span>Cocina Paso a Paso</span>
+            </h2>
+            <p class="text-[11px] text-[#6b4e34]">Picar → Mortero → Control de Fuego → Sazonar y Emplatar</p>
+          </div>
+          <button id="btnCloseCook" type="button" class="pixel-btn px-2.5 py-1 text-xs font-bold">Salir [Esc]</button>
+        </div>
+
+        <div id="cookRecipeList" class="overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 pr-1 max-h-[65vh]"></div>
+
+        <div id="cookStageWrap" class="hidden flex flex-col items-center gap-2">
+          <div id="cookStepsBar" class="flex flex-wrap gap-1.5 justify-center"></div>
+          <canvas id="cookCanvas" width="224" height="128" class="w-full max-w-[448px] aspect-[7/4] border-2 border-[#6b4426] shadow-md bg-[#24150b]"></canvas>
+          <p id="cookPrompt" class="text-xs sm:text-sm text-center font-semibold text-[#2c1a0e]"></p>
+          <button id="btnCookAction" type="button" class="pixel-btn pixel-btn-primary px-5 py-2 text-sm font-bold"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE NPC (ENCARGOS, TIENDA, MUSEO) -->
+    <div id="npcOverlay" class="hidden absolute inset-0 pixel-overlay-bg z-40 flex items-center justify-center p-2 sm:p-4">
+      <div class="w-full max-w-2xl max-h-full pixel-box p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
+        <div class="flex items-start justify-between gap-2 pb-2 border-b-2 border-[#c5a876]">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <canvas id="npcPortrait" width="48" height="48" class="w-12 h-12 bg-[#ead7b1] border-2 border-[#6b4426] shrink-0"></canvas>
+            <div class="min-w-0">
+              <h2 id="npcName" class="pixel-box-title text-base sm:text-lg font-bold truncate"></h2>
+              <div id="npcRole" class="text-[11px] font-semibold text-[#6b4e34]"></div>
+            </div>
+          </div>
+          <button id="btnCloseNpc" type="button" class="pixel-btn px-2.5 py-1 text-xs font-bold shrink-0">Cerrar [Esc]</button>
+        </div>
+        <p id="npcGreeting" class="text-xs sm:text-sm text-[#2c1a0e] bg-[#fbf1da] border-2 border-[#c5a876] px-2.5 py-1.5"></p>
+        <div id="npcTabs" class="flex flex-wrap gap-1.5"></div>
+        <div id="npcBody" class="overflow-y-auto max-h-[52vh] pr-1"></div>
+      </div>
+    </div>
+
+    <!-- MOCHILA / INVENTARIO (I) -->
+    <div id="invOverlay" class="hidden absolute inset-0 pixel-overlay-bg z-40 flex items-center justify-center p-2 sm:p-4">
+      <div class="w-full max-w-2xl max-h-full pixel-box p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b-2 border-[#c5a876]">
+          <h2 class="pixel-box-title text-base sm:text-lg font-bold flex items-center gap-1.5">
+            <svg class="px-ico" viewBox="0 0 12 12"><rect x="4" y="1" width="4" height="2" fill="#dfa948"/><rect x="2" y="3" width="8" height="7" fill="#a65b2a"/><rect x="3" y="4" width="6" height="3" fill="#c97a3e"/><rect x="5" y="6" width="2" height="2" fill="#f8d98c"/><rect x="2" y="9" width="8" height="2" fill="#6b3818"/></svg>
+            <span>Mochila del Viajero</span>
+          </h2>
+          <div class="flex items-center gap-1.5"><button id="btnOpenWardrobeFromInv" type="button" class="pixel-btn pixel-btn-primary px-2.5 py-1 text-xs font-bold">Guardarropa</button><button id="btnCloseInv" type="button" class="pixel-btn px-2.5 py-1 text-xs font-bold">Cerrar [I]</button></div>
+        </div>
+        <div id="invTabs" class="flex flex-wrap gap-1.5"></div>
+        <div id="invGrid" class="overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[58vh] pr-1"></div>
+      </div>
+    </div>
+
+
+    <!-- SASTRERÍA / GUARDARROPA DE ATUENDOS Y ACCESORIOS -->
+    <div id="wardrobeOverlay" class="hidden absolute inset-0 pixel-overlay-bg z-40 flex items-center justify-center p-2 sm:p-4">
+      <div class="w-full max-w-3xl max-h-full pixel-box p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b-2 border-[#c5a876]">
+          <div>
+            <h2 id="wardrobeTitle" class="pixel-box-title text-base sm:text-lg font-bold">Sastrería de Lucía · Guardarropa</h2>
+            <p id="wardrobeSub" class="text-[11px] text-[#6d4c2d]">Prueba y equipa distintos atuendos para todos los personajes.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="wardrobeGold" class="pixel-font text-xs font-bold text-[#8a5a18] bg-[#f7e7c0] border border-[#c5a876] px-2 py-0.5">0 💰</span>
+            <button id="btnCloseWardrobe" type="button" class="pixel-btn px-2.5 py-1 text-xs font-bold">Cerrar [Esc]</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-[170px_1fr] gap-3 overflow-hidden">
+          <div class="flex flex-col items-center gap-2 bg-[#efe2c4] border-2 border-[#c5a876] p-2.5">
+            <canvas id="wardrobePreview" width="96" height="96" class="w-[128px] h-[128px] bg-[#2a3346] border-2 border-[#8c6943]" style="image-rendering:pixelated;"></canvas>
+            <div class="flex gap-1 w-full">
+              <button id="btnWardrobeAnim" type="button" class="pixel-btn flex-1 py-1 text-[10px] font-bold">Caminar</button>
+              <button id="btnWardrobeTurn" type="button" class="pixel-btn flex-1 py-1 text-[10px] font-bold">Girar</button>
+            </div>
+            <div id="wardrobeEquippedInfo" class="w-full text-[10px] text-[#4c341d] leading-tight space-y-0.5"></div>
+          </div>
+          <div class="flex flex-col gap-2 overflow-hidden">
+            <div id="wardrobeTabs" class="flex flex-wrap gap-1.5"></div>
+            <div id="wardrobeGrid" class="overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[50vh] pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DIARIO DE 55 ENCARGOS (Q) -->
+    <div id="questOverlay" class="hidden absolute inset-0 pixel-overlay-bg z-40 flex items-center justify-center p-2 sm:p-4">
+      <div class="w-full max-w-2xl max-h-full pixel-box p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b-2 border-[#c5a876]">
+          <div>
+            <h2 class="pixel-box-title text-base sm:text-lg font-bold flex items-center gap-1.5">
+              <svg class="px-ico" viewBox="0 0 12 12"><rect x="3" y="1" width="7" height="9" fill="#f3e3c3"/><rect x="2" y="2" width="2" height="8" fill="#d4bc8e"/><rect x="4" y="3" width="4" height="1" fill="#6b4426"/><rect x="4" y="5" width="5" height="1" fill="#6b4426"/><rect x="4" y="7" width="3" height="1" fill="#a64624"/><rect x="2" y="9" width="8" height="2" fill="#c5a46d"/></svg>
+              <span>Diario de Encargos (55)</span>
+            </h2>
+            <div id="questCounter" class="text-[11px] font-semibold text-[#6b4e34]"></div>
+          </div>
+          <button id="btnCloseQuest" type="button" class="pixel-btn px-2.5 py-1 text-xs font-bold">Cerrar [Q]</button>
+        </div>
+        <div id="questTabs" class="flex flex-wrap gap-1.5"></div>
+        <div id="questList" class="overflow-y-auto flex flex-col gap-2 max-h-[56vh] pr-1"></div>
+      </div>
+    </div>
+
+    <!-- MAPA DEL MUNDO (M) -->
+    <div id="mapOverlay" class="hidden absolute inset-0 pixel-overlay-bg z-40 flex items-center justify-center p-2 sm:p-4">
+      <div class="w-full max-w-3xl max-h-full pixel-box p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b-2 border-[#c5a876]">
+          <h2 id="mapTitle" class="pixel-box-title text-sm sm:text-base font-bold truncate">Mapa del Valle</h2>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="btnSwapChar" type="button" class="pixel-btn px-2.5 py-1 text-xs font-bold">Personaje [C]</button>
+            <button id="btnAccountPortal" type="button" class="pixel-btn px-2.5 py-1 text-xs font-bold">Mi cuenta</button>
+            <button id="btnLogout" type="button" class="pixel-btn px-2.5 py-1 text-xs font-bold text-[#a62c24]">Cerrar sesión</button>
+            <button id="btnCloseMap" type="button" class="pixel-btn px-2.5 py-1 text-xs font-bold">Cerrar [M]</button>
+          </div>
+        </div>
+        <div id="mapGrid" class="overflow-y-auto flex flex-col gap-2.5 max-h-[65vh] pr-1"></div>
+      </div>
+    </div>
+
+    <!-- GUÍA DE CONTROLES Y COMBATE (?) -->
+    <div id="helpOverlay" class="hidden absolute inset-0 pixel-overlay-bg z-50 flex items-center justify-center p-2 sm:p-4">
+      <div class="w-full max-w-2xl max-h-full pixel-box p-3 sm:p-4 flex flex-col gap-2.5 overflow-hidden">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b-2 border-[#c5a876]">
+          <div>
+            <h2 class="pixel-box-title text-base sm:text-lg font-bold">Guía de Controles y Combate</h2>
+            <p class="readable-text text-xs text-[#6b4e34]">Atajos rápidos para teclado y ajustes para teléfono</p>
+          </div>
+          <button id="btnCloseHelp" type="button" class="pixel-btn px-2.5 py-1 text-xs font-bold">Cerrar [Esc]</button>
+        </div>
+        <div class="overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5 pr-1 max-h-[60vh]">
+          <div class="bg-[#fbf1da] border-2 border-[#c5a876] p-2.5 space-y-1.5">
+            <h3 class="text-xs font-bold uppercase tracking-wide text-[#a64624]">Exploración</h3>
+            <div class="readable-text text-xs space-y-1">
+              <div class="flex items-center justify-between"><span>Moverse / Correr</span><span><span class="kbd-cap">A</span> <span class="kbd-cap">D</span> + <span class="kbd-cap">Shift</span></span></div>
+              <div class="flex items-center justify-between"><span>Saltar</span><span><span class="kbd-cap">W</span> / <span class="kbd-cap">Espacio</span></span></div>
+              <div class="flex items-center justify-between"><span>Interactuar / Hablar</span><span><span class="kbd-cap">E</span></span></div>
+              <div class="flex items-center justify-between"><span>Sentarse / Descansar</span><span><span class="kbd-cap">X</span></span></div>
+              <div class="flex items-center justify-between"><span>Cambiar personaje</span><span><span class="kbd-cap">C</span></span></div>
+            </div>
+          </div>
+          <div class="bg-[#fbf1da] border-2 border-[#c5a876] p-2.5 space-y-1.5">
+            <h3 class="text-xs font-bold uppercase tracking-wide text-[#a64624]">Combate (4 Personajes)</h3>
+            <div class="readable-text text-xs space-y-1">
+              <div class="flex items-center justify-between"><span>Activar / Envainar Guardia</span><span><span class="kbd-cap">G</span></span></div>
+              <div class="flex items-center justify-between"><span>Espada / Patada / Combo</span><span><span class="kbd-cap">J</span> <span class="kbd-cap">K</span> <span class="kbd-cap">L</span></span></div>
+              <div class="flex items-center justify-between"><span>Parry (toque) / Bloqueo (mantener)</span><span><span class="kbd-cap">F</span> / <span class="kbd-cap">H</span></span></div>
+              <div class="flex items-center justify-between"><span>Esquive atrás (en Guardia)</span><span><span class="kbd-cap">Q</span> / <span class="kbd-cap">Shift</span></span></div>
+              <div class="flex items-center justify-between"><span>Girar postura (en Guardia)</span><span><span class="kbd-cap">X</span></span></div>
+            </div>
+          </div>
+          <div class="bg-[#fbf1da] border-2 border-[#c5a876] p-2.5 space-y-1.5">
+            <h3 class="text-xs font-bold uppercase tracking-wide text-[#a64624]">Expresiones y Social</h3>
+            <div class="readable-text text-xs space-y-1">
+              <div class="flex items-center justify-between"><span>Barra de Expresiones</span><span><span class="kbd-cap">V</span></span></div>
+              <div class="flex items-center justify-between"><span>7 Expresiones directas</span><span><span class="kbd-cap">1</span> – <span class="kbd-cap">7</span></span></div>
+              <div class="flex items-center justify-between"><span>Ruleta Social</span><span><span class="kbd-cap">R</span></span></div>
+              <div class="flex items-center justify-between"><span>Abrir Chat</span><span><span class="kbd-cap">T</span></span></div>
+            </div>
+          </div>
+          <div class="bg-[#fbf1da] border-2 border-[#c5a876] p-2.5 space-y-1.5">
+            <h3 class="text-xs font-bold uppercase tracking-wide text-[#a64624]">Menús y Teléfono</h3>
+            <div class="readable-text text-xs space-y-1">
+              <div class="flex items-center justify-between"><span>Mochila / Encargos / Mapa</span><span><span class="kbd-cap">I</span> <span class="kbd-cap">Q</span> <span class="kbd-cap">M</span></span></div>
+              <div class="flex items-center justify-between"><span>Silenciar audio</span><span><span class="kbd-cap">N</span></span></div>
+              <div class="pt-1.5 border-t border-[#dcc59a]">
+                <div class="text-[11px] font-bold text-[#5a3820] mb-1">Controles táctiles en pantalla:</div>
+                <div class="grid grid-cols-3 gap-1">
+                  <button type="button" data-touch-pref="auto" class="pixel-btn py-1 text-[11px] font-bold">Auto</button>
+                  <button type="button" data-touch-pref="on" class="pixel-btn py-1 text-[11px] font-bold">Siempre</button>
+                  <button type="button" data-touch-pref="off" class="pixel-btn py-1 text-[11px] font-bold">Ocultar</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE VICTORIA -->
+    <div id="winModal" class="hidden absolute inset-0 pixel-overlay-bg z-50 flex items-center justify-center p-4">
+      <div class="w-full max-w-md pixel-box is-relic p-5 text-center space-y-3">
+        <h2 class="pixel-box-title text-xl font-bold">✦ ¡Valle Completado!</h2>
+        <p class="pixel-box-text text-sm">Has reunido los recuerdos dorados de Lucero y dejado tu huella en cada rincón del valle.</p>
+        <div class="flex justify-center gap-2 pt-1">
+          <button id="btnKeepPlaying" type="button" class="pixel-btn pixel-btn-primary px-4 py-1.5 text-sm font-bold">Seguir explorando</button>
+          <button id="btnRestartGame" type="button" class="pixel-btn px-4 py-1.5 text-sm font-bold">Reiniciar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTROLES TÁCTILES REFINADOS (TELÉFONO VERTICAL = PANEL INFERIOR / HORIZONTAL = FLOTANTE) -->
+  <div id="mobileControls" aria-label="Controles táctiles">
+    <div class="mob-top-strip flex items-center justify-center gap-1.5">
+      <button id="mobToggleCombat" type="button" class="mob-pill-btn"><span>⚔</span><span id="mobCombatLbl">Combate</span></button>
+      <button id="mobBtnEmotes" type="button" class="mob-pill-btn"><span>☺</span><span>Expresiones</span></button>
+      <button id="mobBtnSprint" type="button" class="mob-pill-btn"><span>»</span><span>Correr</span></button>
+      <button id="mobBtnSwap" type="button" class="mob-pill-btn"><span>⇄</span><span>Pers.</span></button>
+    </div>
+    <div class="mob-main-row flex items-end justify-between w-full gap-2">
+      <!-- Zona Pulgar Izquierdo: D-Pad deslizable + utilidades de combate -->
+      <div class="mob-pad-left flex flex-col items-start gap-1.5">
+        <div id="mobLeftCombatAux" class="hidden flex items-center gap-1.5">
+          <button id="mobBtnFlip" type="button" class="mob-pill-btn"><span>↺</span><span>Girar</span></button>
+          <button id="mobBtnBackdashL" type="button" class="mob-pill-btn"><span>⟪</span><span>Esquive</span></button>
+        </div>
+        <div id="mobDpadTrack" class="touch-dpad-track" aria-label="Dirección">
+          <button id="touchLeft" type="button" class="touch-dpad-half" aria-label="Izquierda">◀</button>
+          <button id="touchRight" type="button" class="touch-dpad-half" aria-label="Derecha">▶</button>
+        </div>
+      </div>
+
+      <!-- Zona Pulgar Derecho: Exploración vs Combate (4 botones ergonómicos por modo) -->
+      <div class="mob-pad-right">
+        <div id="mobExplorePad" class="grid grid-cols-2 gap-2">
+          <button id="touchSocial" type="button" class="touch-btn"><span class="tb-ico">♥</span><span class="tb-lbl">Social</span></button>
+          <button id="touchJump" type="button" class="touch-btn"><span class="tb-ico">▲</span><span class="tb-lbl">Saltar</span></button>
+          <button id="mobBtnSit" type="button" class="touch-btn"><span class="tb-ico">⌂</span><span class="tb-lbl">Sentar</span></button>
+          <button id="touchInteract" type="button" class="touch-btn is-primary"><span class="tb-ico">E</span><span class="tb-lbl">Acción</span></button>
+        </div>
+        <div id="mobCombatPad" class="hidden grid grid-cols-2 gap-2">
+          <button id="mobBtnParry" type="button" class="touch-btn is-parry"><span class="tb-ico">🛡</span><span class="tb-lbl">Parry/Bloq</span></button>
+          <button id="mobBtnKick" type="button" class="touch-btn"><span class="tb-ico">⚡</span><span class="tb-lbl">Patada</span></button>
+          <button id="mobBtnMixed" type="button" class="touch-btn"><span class="tb-ico">✦</span><span class="tb-lbl">Combo</span></button>
+          <button id="mobBtnSword" type="button" class="touch-btn is-primary"><span class="tb-ico">⚔</span><span class="tb-lbl">Espada</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="/js/scenes.js"></script>
+<script src="/js/net.js"></script>
+<script src="/js/engine.js"></script>
+</body>
+</html>

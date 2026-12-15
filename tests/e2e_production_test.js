@@ -77,11 +77,16 @@ async function waitForMsg(msgs, predicate, timeoutMs = 2500) {
   assert.strictEqual(health.headers.get('cache-control'), 'no-store');
   console.log('✓ Front 5: GET /health rich metrics & full HTTP security headers (CSP/COOP/no-store) OK');
 
-  // === FRONT 4: Decoupled client, manifest, immutable caching, traversal block ===
-  const indexRes = await httpReq('/');
-  assert.strictEqual(indexRes.status, 200);
-  assert(indexRes.text.length < 70_000, `index.html too large: ${indexRes.text.length}`);
-  assert(indexRes.text.includes('/js/scenes.js') && indexRes.text.includes('/js/net.js') && indexRes.text.includes('/js/engine.js'));
+  // === FRONT 4: Landing page (/), decoupled game client (/play), manifest, immutable caching, traversal block ===
+  const landingRes = await httpReq('/');
+  assert.strictEqual(landingRes.status, 200);
+  assert(landingRes.text.length < 70_000, `landing index.html too large: ${landingRes.text.length}`);
+  assert(landingRes.text.includes('/js/landing.js') && landingRes.text.includes('href="/play"'));
+
+  const playRes = await httpReq('/play');
+  assert.strictEqual(playRes.status, 200);
+  assert(playRes.text.length < 70_000, `play.html too large: ${playRes.text.length}`);
+  assert(playRes.text.includes('/js/scenes.js') && playRes.text.includes('/js/net.js') && playRes.text.includes('/js/engine.js'));
 
   const manifestRes = await httpReq('/assets/manifest.json');
   assert.strictEqual(manifestRes.status, 200);
@@ -327,6 +332,53 @@ async function waitForMsg(msgs, predicate, timeoutMs = 2500) {
   });
   assert.strictEqual(saveAfterLogout1.status, 401, 'Old Bob session token still accepted after logout-all!');
   console.log('✓ Auth Hardening: POST /api/logout-all revokes all user sessions immediately OK');
+
+  // === Account Management Portal APIs (/api/account, /profile, /password, /delete) ===
+  const accOverview = await httpReq('/api/account', {
+    headers: { Authorization: `Bearer ${regAlice.json.token}` },
+  });
+  assert.strictEqual(accOverview.status, 200);
+  assert.strictEqual(accOverview.json.account.username, 'Alice');
+  assert.strictEqual(accOverview.json.account.character.gold, 190);
+  assert(Array.isArray(accOverview.json.account.sessions) && accOverview.json.account.sessions.length >= 1);
+
+  const profDup = await httpReq('/api/account/profile', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regAlice.json.token}` },
+    body: JSON.stringify({ username: 'Bob' }),
+  });
+  assert.strictEqual(profDup.status, 400, 'Expected 400 on duplicate username rename');
+
+  const profOk = await httpReq('/api/account/profile', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regAlice.json.token}` },
+    body: JSON.stringify({ username: 'AliceFaro', character: 'marina' }),
+  });
+  assert.strictEqual(profOk.status, 200);
+  assert.strictEqual(profOk.json.username, 'AliceFaro');
+  assert.strictEqual(profOk.json.character, 'marina');
+
+  const badPwdChange = await httpReq('/api/account/password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regAlice.json.token}` },
+    body: JSON.stringify({ currentPassword: 'wrong', newPassword: 'newSecret999' }),
+  });
+  assert.strictEqual(badPwdChange.status, 401);
+
+  const okPwdChange = await httpReq('/api/account/password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regAlice.json.token}` },
+    body: JSON.stringify({ currentPassword: 'secret123', newPassword: 'newSecret999' }),
+  });
+  assert.strictEqual(okPwdChange.status, 200);
+
+  const badDelete = await httpReq('/api/account/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${regAlice.json.token}` },
+    body: JSON.stringify({ password: 'secret123' }),
+  });
+  assert.strictEqual(badDelete.status, 401, 'Old password should be rejected after password change');
+  console.log('✓ Account Portal: GET /api/account, profile rename/char swap & password change OK');
 
   // === FRONT 3: IP Rate Limiting + X-Forwarded-For Spoofing Blocked ===
   for (let i = 0; i < 2; i++) {

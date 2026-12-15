@@ -795,12 +795,19 @@ function logoutAccount() {
       headers: { 'Authorization': 'Bearer ' + tok }
     }).catch(() => {});
   }
-  try { localStorage.removeItem('lucero_active_session'); } catch (e) {}
+  try {
+    localStorage.removeItem('lucero_active_session');
+    localStorage.removeItem('lucero_session');
+  } catch (e) {}
   if (typeof closeAllModals === 'function') closeAllModals();
   game.entered = false;
   game.accountKey = null;
   game.authToken = null;
   if (net && typeof net.disconnect === 'function') { try { net.disconnect(); } catch (e) {} }
+  if (base) {
+    window.location.href = '/';
+    return;
+  }
   document.getElementById('topHud')?.classList.add('hidden');
   document.getElementById('entryOverlay')?.classList.remove('hidden');
   const pwd = document.getElementById('passwordInput');
@@ -4277,6 +4284,11 @@ document.getElementById('btnHudMute').addEventListener('click', () => {
   tabLogin?.addEventListener('click', () => { audio.init(); audio.blip(); setAuthMode('login'); });
   tabReg?.addEventListener('click', () => { audio.init(); audio.blip(); setAuthMode('register'); });
   document.getElementById('btnLogout')?.addEventListener('click', () => { audio.init(); audio.click(); logoutAccount(); });
+  document.getElementById('btnAccountPortal')?.addEventListener('click', async () => {
+    audio.init(); audio.click();
+    try { await saveProgress(); } catch (e) {}
+    window.location.href = '/';
+  });
   renderSavedAccountChips();
 
   document.getElementById('entryForm').addEventListener('submit', async (e) => {
@@ -4297,11 +4309,14 @@ document.getElementById('btnHudMute').addEventListener('click', () => {
     }
 
     try {
-      localStorage.setItem('lucero_active_session', JSON.stringify({
-        username: rawName,
-        password: rawPass,
-        server: srv
-      }));
+      localStorage.removeItem('lucero_active_session');
+      if (game.authToken) {
+        localStorage.setItem('lucero_session', JSON.stringify({
+          token: game.authToken,
+          username: game.username,
+          server: srv
+        }));
+      }
     } catch (e) {}
 
     game.entered = true;
@@ -4328,20 +4343,39 @@ document.getElementById('btnHudMute').addEventListener('click', () => {
     rafId = requestAnimationFrame(loop);
 
     try {
-      const activeSess = JSON.parse(localStorage.getItem('lucero_active_session') || 'null');
-      if (activeSess && activeSess.username && activeSess.password) {
-        const res = await loginAccount(activeSess.username, activeSess.password);
-        if (res.ok) {
+      localStorage.removeItem('lucero_active_session');
+      const base = getApiBaseUrl();
+      const sess = JSON.parse(localStorage.getItem('lucero_session') || 'null');
+      if (base && sess && sess.token) {
+        const r = await fetch(base + '/api/account', {
+          headers: { 'Authorization': 'Bearer ' + sess.token }
+        });
+        if (r.ok) {
+          const data = await r.json();
+          const acc = data.account;
+          game.authToken = sess.token;
+          game.username = acc.username;
+          game.accountKey = acc.usernameKey || normalizeAccountKey(acc.username);
+          applySaveSnapshot(acc.save || {});
+          if (acc.character && acc.character.type) game.character = acc.character.type;
           game.entered = true;
-          document.getElementById('entryOverlay').classList.add('hidden');
-          document.getElementById('topHud').classList.remove('hidden');
+          document.getElementById('entryOverlay')?.classList.add('hidden');
+          document.getElementById('topHud')?.classList.remove('hidden');
+          resizeCanvas();
+          syncCombatUI();
           resetParticles(game.sceneId);
           showZoneToast(`${SCENES[game.sceneId].name} · ${game.username}`);
           updateHUD();
-          net.connect(activeSess.server || '');
+          net.connect(sess.server || '');
+          return;
         } else {
-          localStorage.removeItem('lucero_active_session');
+          localStorage.removeItem('lucero_session');
         }
+      }
+      // On hosted HTTP/HTTPS server, all login & account management lives on the landing page (/)
+      if (base) {
+        window.location.replace('/?from=play');
+        return;
       }
     } catch (e) {}
   });

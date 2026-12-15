@@ -85,6 +85,8 @@ const authRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 5 });
 const logoutRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 20 });
 const saveRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 60 });
 const guildRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 15 });
+const accountRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 30 });
+const accountSecurityRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 5 });
 const wsConnByIp = new Map();
 const pendingSocialInvites = new Map(); // `${fromId}->${targetId}` -> { actionId, sceneId, expiresAt }
 const players = new Map();
@@ -261,7 +263,11 @@ function serveStaticFile(reqPath, res) {
     return;
   }
 
-  const cleanRel = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
+  const cleanRel = decodedPath === '/'
+    ? 'index.html'
+    : (decodedPath === '/play' || decodedPath === '/play/')
+      ? 'play.html'
+      : decodedPath.replace(/^\/+/, '');
   const resolved = path.resolve(PUBLIC_DIR, cleanRel);
   if (resolved !== PUBLIC_DIR && !resolved.startsWith(PUBLIC_DIR + path.sep)) {
     res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
@@ -394,6 +400,121 @@ const server = http.createServer(async (req, res) => {
       return sendHttpJson(res, 200, { ok: true, revoked });
     }
     if (token) db.revokeSession(token);
+    return sendHttpJson(res, 200, { ok: true });
+  }
+
+  if (req.method === 'GET' && pathname === '/api/account') {
+    const ip = getClientIp(req);
+    const rl = accountRateLimiter.check(ip);
+    if (!rl.allowed) {
+      return sendHttpJson(res, 429, { error: 'Demasiadas consultas de cuenta.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    }
+    const token = extractBearerToken(req, null);
+    const session = db.verifySession(token);
+    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
+    const account = db.getAccountOverview(session.user_id, token);
+    if (!account) return sendHttpJson(res, 404, { error: 'Cuenta no encontrada.' });
+    return sendHttpJson(res, 200, { ok: true, account });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/account/profile') {
+    const ip = getClientIp(req);
+    const rl = accountRateLimiter.check(ip);
+    if (!rl.allowed) {
+      return sendHttpJson(res, 429, { error: 'Demasiadas solicitudes.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    }
+    let body;
+    try { body = await readJsonBody(req); } catch (err) {
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message });
+    }
+    const token = extractBearerToken(req, body);
+    const session = db.verifySession(token);
+    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
+
+    const nextFields = {};
+    if (typeof body.username === 'string' && body.username.trim()) {
+      const cleanName = sanitizeText(body.username, 18);
+      nextFields.username = cleanName;
+      nextFields.usernameKey = normalizeUserKey(cleanName);
+    }
+    if (typeof body.character === 'string' && body.character.trim()) {
+      nextFields.character = body.character.trim();
+    }
+    try {
+      const updated = db.updateAccountProfile(session.user_id, nextFields);
+      // Sync live connected socket if user is currently online
+      for (const p of players.values()) {
+        if (p.userId === session.user_id) {
+          p.username = updated.username;
+          p.character = updated.character;
+          p.dirty = true;
+        }
+      }
+      logger.info('account_profile_updated', { userId: session.user_id, username: updated.username, character: updated.character });
+      return sendHttpJson(res, 200, { ok: true, ...updated });
+    } catch (err) {
+      return sendHttpJson(res, 400, { error: err.message || 'No se pudo actualizar el perfil.' });
+    }
+  }
+
+  if (req.method === 'POST' && pathname === '/api/account/password') {
+    const ip = getClientIp(req);
+    const rl = accountSecurityRateLimiter.check(ip);
+    if (!rl.allowed) {
+      return sendHttpJson(res, 429, { error: 'Demasiados intentos. Espera un minuto.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    }
+    let body;
+    try { body = await readJsonBody(req); } catch (err) {
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message });
+    }
+    const token = extractBearerToken(req, body);
+    const session = db.verifySession(token);
+    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
+
+    const currentPassword = String(body.currentPassword || '');
+    const newPassword = String(body.newPassword || '');
+    if (newPassword.length < 4) {
+      return sendHttpJson(res, 400, { error: 'La nueva contraseña debe tener al menos 4 caracteres.' });
+    }
+    if (Buffer.byteLength(newPassword, 'utf8') > MAX_PASSWORD_BYTES || Buffer.byteLength(currentPassword, 'utf8') > MAX_PASSWORD_BYTES) {
+      return sendHttpJson(res, 400, { error: `La contraseña no puede exceder ${MAX_PASSWORD_BYTES} bytes.` });
+    }
+    const result = await db.changePassword(session.user_id, currentPassword, newPassword, token);
+    if (!result.ok) return sendHttpJson(res, result.status || 400, { error: result.error });
+    logger.info('account_password_changed', { userId: session.user_id, revokedOthers: result.revokedOthers });
+    return sendHttpJson(res, 200, { ok: true, revokedOthers: result.revokedOthers });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/account/delete') {
+    const ip = getClientIp(req);
+    const rl = accountSecurityRateLimiter.check(ip);
+    if (!rl.allowed) {
+      return sendHttpJson(res, 429, { error: 'Demasiados intentos. Espera un minuto.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    }
+    let body;
+    try { body = await readJsonBody(req); } catch (err) {
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message });
+    }
+    const token = extractBearerToken(req, body);
+    const session = db.verifySession(token);
+    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
+
+    const password = String(body.password || '');
+    if (Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) {
+      return sendHttpJson(res, 400, { error: `La contraseña no puede exceder ${MAX_PASSWORD_BYTES} bytes.` });
+    }
+    const result = await db.deleteAccount(session.user_id, password);
+    if (!result.ok) return sendHttpJson(res, result.status || 400, { error: result.error });
+
+    for (const [oldId, oldPlayer] of players.entries()) {
+      if (oldPlayer.userId === session.user_id) {
+        duelManager.handleDisconnect(oldId);
+        players.delete(oldId);
+        broadcastAll({ type: 'player_leave', id: oldId }, oldId);
+        try { oldPlayer.ws.close(1000, 'Account deleted'); } catch {}
+      }
+    }
+    logger.info('account_deleted', { userId: session.user_id, username: result.username });
     return sendHttpJson(res, 200, { ok: true });
   }
 
