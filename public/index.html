@@ -2574,7 +2574,7 @@ function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
     else if (state.viewMode === 'back')  { if (images[prefix + '_back']) { img = images[prefix + '_back']; row = 0; col = Math.floor(game.time * 3.5) % 8; } else { row = 0; col = 1; } allowFlip = false; }
     else if (state.viewMode === 'interact') { row = 0; col = 3; }
     else {
-      const inSwordGuard = (prefix === 'hero') && (state === game.player) && (game.combatGuard || (performance.now() - combatLastTime < 4500));
+      const inSwordGuard = (prefix === 'hero') && (state.isSelf || state === game.player) && (game.combatGuard || (combatLastTime > 0 && performance.now() - combatLastTime < 4500));
       if (inSwordGuard && images[prefix + '_sword_idle']) {
         const gImg = images[prefix + '_sword_idle'];
         const gCol = Math.floor(game.time * 6.5) % 8;
@@ -3539,7 +3539,7 @@ function draw() {
 
   // 11. Jugador principal
   const pGroundY = getSceneGroundY(sc, p.x);
-  drawCharacterSprite(ctx, game.character, p.x, p.y, pGroundY, { ...p, outfit: game.wardrobe?.outfit || 'default' });
+  drawCharacterSprite(ctx, game.character, p.x, p.y, pGroundY, { ...p, isSelf: true, outfit: game.wardrobe?.outfit || 'default' });
 
   // 12. Caña extendida, sedal curvo, ondas y flotador EN EL AGUA mientras pescas
   if (game.fishing && game.fishing.active && game.fishing.phase !== 'cast') {
@@ -4792,7 +4792,7 @@ const COMBAT_LABELS = {
 let combatSwordIdx = 0, combatKickIdx = 0, combatMixedIdx = 0, combatLastTime = 0;
 
 function triggerCombatMove(kind) {
-  const prefix = (game.player.charId || 'hero');
+  const prefix = (game.character || 'hero');
   if (prefix !== 'hero') {
     showFloatingNotice('Las animaciones de espada y patadas están disponibles para el Viajero.');
     return;
@@ -4868,7 +4868,17 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'e' || k === 'enter') { e.preventDefault(); triggerInteract(); }
   else if (k === 'g' && !e.repeat && !isModalBlocking() && !(game.fishing && game.fishing.active)) {
     e.preventDefault();
-    game.combatGuard = !game.combatGuard;
+    if ((game.character || 'hero') !== 'hero') {
+      showFloatingNotice('La guardia con espada está disponible para el Viajero.');
+      return;
+    }
+    const currentlyInGuard = !!(game.combatGuard || (combatLastTime > 0 && performance.now() - combatLastTime < 4500));
+    game.combatGuard = !currentlyInGuard;
+    if (game.combatGuard) {
+      game.player.viewMode = 'side';
+    } else {
+      combatLastTime = 0;
+    }
     audio.init();
     if (audio.guardDraw) audio.guardDraw(game.combatGuard);
     showFloatingNotice(game.combatGuard ? 'Guardia con espada activada.' : 'Espada envainada.');
