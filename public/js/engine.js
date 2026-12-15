@@ -1292,7 +1292,6 @@ function isTouchUIActive() {
   if (touchPref === 'on') return true;
   if (touchPref === 'off') return false;
   return (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
-         ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) ||
          window.innerWidth < 640;
 }
 
