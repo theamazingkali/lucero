@@ -27,10 +27,6 @@ const net = {
     } else if (!/^wss?:\/\//i.test(u)) {
       u = 'wss://' + u;
     }
-    if (typeof game !== 'undefined' && game.authToken) {
-      const sep = u.includes('?') ? '&' : '?';
-      if (!u.includes('token=')) u += `${sep}token=${encodeURIComponent(game.authToken)}`;
-    }
     return u;
   },
 
@@ -257,6 +253,10 @@ const net = {
       else if (msg.outcome === 'parried') audio.blip(true);
     } else if (msg.type === 'duel_end') {
       if (game.activeDuel && game.activeDuel.duelId === msg.duelId) game.activeDuel = null;
+      if (msg.gold && this.myId && Number.isFinite(msg.gold[this.myId])) {
+        game.gold = msg.gold[this.myId];
+        updateHUD();
+      }
       const wagerTxt = msg.wagerTransferred > 0 ? ` (+${msg.wagerTransferred} oro)` : '';
       addChatMessage('', `Duelo finalizado — Ganador: ${msg.winnerName || 'Empate'}${wagerTxt}.`, true);
     } else if (msg.type === 'duel_error') {

@@ -14,11 +14,15 @@ const whitelist = require('./src/whitelist.json');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
+const TRUST_PROXY = process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true';
 const PUBLIC_DIR = path.resolve(__dirname, 'public');
-const TICK_MS = 50;             // 20 Hz fixed broadcast tick
-const HEARTBEAT_MS = 15_000;    // 15 s ping/pong ghost detection
-const BACKUP_MS = 6 * 60 * 60 * 1000; // 6 h hot SQLite backup
-const MAX_SPEED_UNITS_PER_SEC = 58;   // sprint + jump generous ceiling
+const TICK_MS = 50;                      // 20 Hz fixed broadcast tick
+const HEARTBEAT_MS = 15_000;             // 15 s ping/pong ghost detection
+const BACKUP_MS = 6 * 60 * 60 * 1000;    // 6 h hot SQLite backup
+const JOIN_TIMEOUT_MS = 10_000;          // 10 s max idle unjoined WS socket
+const MAX_WS_PER_IP = 20;                // anti-socket-flood per IP
+const MAX_BODY_BYTES = 512 * 1024;       // 512 KiB strict HTTP JSON body cap
+const MAX_SPEED_UNITS_PER_SEC = 58;      // sprint + jump generous ceiling
 
 const VALID_CHARS = new Set(['hero', 'heroine', 'marina', 'adrian']);
 const VALID_SCENES = new Set(whitelist.scenes || ['town']);
@@ -35,23 +39,39 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
 };
 
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'no-referrer',
+};
+
 const db = createDatabase({
   dataDir: process.env.DATA_DIR || path.join(__dirname, 'data'),
   legacyAccountsPath: path.join(__dirname, 'accounts.json'),
 });
 
 const authRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 5 });
+const saveRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 60 });
+const guildRateLimiter = new IpRateLimiter({ windowMs: 60_000, maxRequests: 15 });
+const wsConnByIp = new Map();
 const players = new Map();
 let nextId = 1;
 let isShuttingDown = false;
+let heartbeatCycles = 0;
 
 function sanitizeText(str, maxLen) {
   return String(str || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, maxLen);
 }
 
+function normalizeUserKey(name) {
+  return String(name || '').toLowerCase().replace(/[^a-z0-9_\-\.áéíóúñ]/g, '');
+}
+
 function getClientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.length > 0) return fwd.split(',')[0].trim();
+  if (TRUST_PROXY) {
+    const fwd = req.headers['x-forwarded-for'];
+    if (typeof fwd === 'string' && fwd.length > 0) return fwd.split(',')[0].trim();
+  }
   return req.socket?.remoteAddress || 'unknown';
 }
 
@@ -65,23 +85,53 @@ function extractBearerToken(req, body) {
 
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks = [];
+    let totalBytes = 0;
+    let aborted = false;
+
     req.on('data', (chunk) => {
-      raw += chunk;
-      if (raw.length > 512_000) {
-        reject(new Error('Body too large'));
-        req.destroy();
+      if (aborted) return;
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_BODY_BYTES) {
+        aborted = true;
+        const err = new Error('Payload too large');
+        err.statusCode = 413;
+        reject(err);
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on('end', () => {
+      if (aborted) return;
+      const raw = Buffer.concat(chunks).toString('utf8');
+      if (!raw.trim()) return resolve({});
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          const err = new Error('JSON object required');
+          err.statusCode = 400;
+          return reject(err);
+        }
+        resolve(parsed);
+      } catch {
+        const err = new Error('Malformed JSON body');
+        err.statusCode = 400;
+        reject(err);
       }
     });
-    req.on('end', () => {
-      try { resolve(JSON.parse(raw || '{}')); } catch { resolve({}); }
-    });
+
     req.on('error', reject);
   });
 }
 
 function sendHttpJson(res, statusCode, obj, extraHeaders = {}) {
-  res.writeHead(statusCode, { 'Content-Type': 'application/json; charset=utf-8', ...extraHeaders });
+  res.writeHead(statusCode, {
+    ...SECURITY_HEADERS,
+    'Content-Type': 'application/json; charset=utf-8',
+    ...extraHeaders,
+  });
   res.end(JSON.stringify(obj));
 }
 
@@ -138,41 +188,66 @@ function countActiveScenes() {
 const duelManager = new DuelManager({ db, broadcastScene, sendJSON });
 
 function serveStaticFile(reqPath, res) {
-  let cleanRel = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
+  let decodedPath;
+  try {
+    decodedPath = decodeURIComponent(reqPath);
+  } catch {
+    res.writeHead(400, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Bad request');
+    return;
+  }
+  if (decodedPath.includes('\0')) {
+    res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Forbidden');
+    return;
+  }
+
+  const cleanRel = decodedPath === '/' ? 'index.html' : decodedPath.replace(/^\/+/, '');
   const resolved = path.resolve(PUBLIC_DIR, cleanRel);
   if (resolved !== PUBLIC_DIR && !resolved.startsWith(PUBLIC_DIR + path.sep)) {
-    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(403, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Forbidden');
     return;
   }
 
   fs.stat(resolved, (statErr, stat) => {
     if (statErr || !stat.isFile()) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not found');
       return;
     }
     const ext = path.extname(resolved).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    const isImmutableAsset = reqPath.startsWith('/assets/') && ext !== '.json';
+    const isImmutableAsset = decodedPath.startsWith('/assets/') && ext !== '.json';
     const cacheControl = isImmutableAsset ? 'public, max-age=31536000, immutable' : 'no-cache';
 
     res.writeHead(200, {
+      ...SECURITY_HEADERS,
       'Content-Type': contentType,
       'Cache-Control': cacheControl,
       'Content-Length': stat.size,
     });
-    fs.createReadStream(resolved).pipe(res);
+    const stream = fs.createReadStream(resolved);
+    stream.on('error', () => {
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    });
+    stream.pipe(res);
   });
 }
 
 const server = http.createServer(async (req, res) => {
-  if (isShuttingDown) {
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(req.url || '/', 'http://localhost');
+  } catch {
+    return sendHttpJson(res, 400, { error: 'URL inválida.' });
+  }
+  const pathname = parsedUrl.pathname;
+
+  if (isShuttingDown && pathname !== '/api/save') {
     return sendHttpJson(res, 503, { error: 'Servidor reiniciando, intenta en unos segundos.' });
   }
-
-  const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  const pathname = parsedUrl.pathname;
 
   if (req.method === 'GET' && pathname === '/health') {
     const mem = process.memoryUsage();
@@ -204,37 +279,63 @@ const server = http.createServer(async (req, res) => {
       );
     }
 
-    const body = await readJsonBody(req).catch(() => ({}));
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message });
+    }
+
     const cleanName = sanitizeText(body.username, 18);
-    const key = cleanName.toLowerCase().replace(/[^a-z0-9_\-\.áéíóúñ]/g, '');
+    const key = normalizeUserKey(cleanName);
 
     if (pathname === '/api/register') {
       if (key.length < 3) return sendHttpJson(res, 400, { error: 'El usuario debe tener al menos 3 caracteres.' });
       if (String(body.password || '').length < 4) {
         return sendHttpJson(res, 400, { error: 'La contraseña debe tener al menos 4 caracteres.' });
       }
-      const result = db.registerUser(key, cleanName, body.password, body.save || {});
+      const result = await db.registerUser(key, cleanName, body.password, body.save || {});
       if (!result.ok) return sendHttpJson(res, result.status || 400, { error: result.error });
       logger.info('user_registered', { userId: result.userId, username: result.username });
-      return sendHttpJson(res, 200, { ok: true, username: result.username, token: result.token });
+      return sendHttpJson(res, 200, { ok: true, username: result.username, token: result.token, gold: result.gold });
     }
 
     if (pathname === '/api/login') {
-      const result = db.loginUser(key, body.password || '');
+      const result = await db.loginUser(key, body.password || '');
       if (!result.ok) return sendHttpJson(res, result.status || 401, { error: result.error });
       logger.info('user_logged_in', { userId: result.userId, username: result.username });
       return sendHttpJson(res, 200, { ok: true, username: result.username, token: result.token, save: result.save });
     }
   }
 
+  if (req.method === 'POST' && pathname === '/api/logout') {
+    let body = {};
+    try { body = await readJsonBody(req); } catch {}
+    const token = extractBearerToken(req, body);
+    if (token) db.revokeSession(token);
+    return sendHttpJson(res, 200, { ok: true });
+  }
+
   if (req.method === 'POST' && pathname === '/api/save') {
-    const body = await readJsonBody(req).catch(() => ({}));
+    const ip = getClientIp(req);
+    const rl = saveRateLimiter.check(ip);
+    if (!rl.allowed) {
+      return sendHttpJson(res, 429, { error: 'Guardado demasiado frecuente.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    }
+
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message });
+    }
+
     const token = extractBearerToken(req, body);
     const session = db.verifySession(token);
     if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
     try {
-      db.savePlayerSnapshot(session.user_id, body.save || {});
-      return sendHttpJson(res, 200, { ok: true });
+      const saved = db.savePlayerSnapshot(session.user_id, body.save || {});
+      return sendHttpJson(res, 200, { ok: true, gold: saved.gold });
     } catch (err) {
       logger.warn('save_failed', { userId: session.user_id, error: err.message });
       return sendHttpJson(res, 400, { error: 'Datos de guardado inválidos.' });
@@ -242,7 +343,19 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && (pathname === '/api/guilds/create' || pathname === '/api/guilds/deposit')) {
-    const body = await readJsonBody(req).catch(() => ({}));
+    const ip = getClientIp(req);
+    const rl = guildRateLimiter.check(ip);
+    if (!rl.allowed) {
+      return sendHttpJson(res, 429, { error: 'Demasiadas operaciones de gremio.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    }
+
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message });
+    }
+
     const token = extractBearerToken(req, body);
     const session = db.verifySession(token);
     if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
@@ -270,23 +383,44 @@ const server = http.createServer(async (req, res) => {
     return serveStaticFile(pathname, res);
   }
 
-  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Not found');
 });
 
 const wss = new WebSocketServer({ server, maxPayload: 4096 });
 
 wss.on('connection', (ws, req) => {
+  const clientIp = getClientIp(req);
+  const activeFromIp = wsConnByIp.get(clientIp) || 0;
+  if (activeFromIp >= MAX_WS_PER_IP) {
+    logger.warn('ws_ip_limit_exceeded', { ip: clientIp, active: activeFromIp });
+    ws.close(1008, 'Too many connections');
+    return;
+  }
+  wsConnByIp.set(clientIp, activeFromIp + 1);
+
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
+  ws.on('error', () => {});
 
-  const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const handshakeToken = reqUrl.searchParams.get('token') || '';
+  let handshakeToken = '';
+  try {
+    const reqUrl = new URL(req.url || '/', 'http://localhost');
+    handshakeToken = reqUrl.searchParams.get('token') || '';
+  } catch {}
   let session = handshakeToken ? db.verifySession(handshakeToken) : null;
 
   const moveBucket = new TokenBucket({ capacity: 30, refillPerSec: 30 });
   const chatBucket = new TokenBucket({ capacity: 2, refillPerSec: 2 });
   let me = null;
+
+  // Evict idle sockets that never complete join handshake
+  const joinTimer = setTimeout(() => {
+    if (!me) {
+      try { ws.close(1008, 'Join timeout'); } catch {}
+    }
+  }, JOIN_TIMEOUT_MS);
+  joinTimer.unref();
 
   ws.on('message', (raw) => {
     let msg;
@@ -298,20 +432,40 @@ wss.on('connection', (ws, req) => {
     if (!msg || typeof msg !== 'object' || typeof msg.type !== 'string') return;
 
     if (msg.type === 'join' && !me) {
+      clearTimeout(joinTimer);
       if (!session && typeof msg.token === 'string' && msg.token.length >= 32) {
         session = db.verifySession(msg.token);
       }
       const id = 'p' + (nextId++);
-      const username = session ? session.username : (sanitizeText(msg.username, 18) || `Viajero${nextId}`);
+      let username;
+      if (session) {
+        username = session.username;
+      } else {
+        const requested = sanitizeText(msg.username, 18) || `Viajero${nextId}`;
+        const reqKey = normalizeUserKey(requested);
+        // Prevent unauthenticated guests from impersonating registered accounts or active players
+        const collidesOnline = Array.from(players.values()).some(
+          p => p.username.toLowerCase() === requested.toLowerCase()
+        );
+        if (db.hasRegisteredUser(reqKey) || collidesOnline) {
+          username = `Invitado_${id}`;
+        } else {
+          username = requested;
+        }
+      }
+
       const character = VALID_CHARS.has(msg.character) ? msg.character : 'heroine';
       const sceneId = VALID_SCENES.has(msg.sceneId) ? msg.sceneId : 'town';
 
-      for (const [oldId, oldPlayer] of players.entries()) {
-        if (oldPlayer.username.toLowerCase() === username.toLowerCase()) {
-          duelManager.handleDisconnect(oldId);
-          players.delete(oldId);
-          broadcastAll({ type: 'player_leave', id: oldId }, oldId);
-          try { oldPlayer.ws.close(); } catch {}
+      // Only an authenticated session for the SAME userId may supersede an existing connection
+      if (session) {
+        for (const [oldId, oldPlayer] of players.entries()) {
+          if (oldPlayer.userId === session.user_id) {
+            duelManager.handleDisconnect(oldId);
+            players.delete(oldId);
+            broadcastAll({ type: 'player_leave', id: oldId }, oldId);
+            try { oldPlayer.ws.close(1000, 'Replaced by new session'); } catch {}
+          }
         }
       }
 
@@ -345,7 +499,13 @@ wss.on('connection', (ws, req) => {
       };
 
       players.set(id, me);
-      sendJSON(ws, { type: 'welcome', id, authenticated: me.authenticated, players: Array.from(players.values()).map(publicPlayer) });
+      sendJSON(ws, {
+        type: 'welcome',
+        id,
+        username: me.username,
+        authenticated: me.authenticated,
+        players: Array.from(players.values()).map(publicPlayer),
+      });
       broadcastAll({ type: 'player_join', player: publicPlayer(me) }, id);
       return;
     }
@@ -373,7 +533,6 @@ wss.on('connection', (ws, req) => {
       let nextX = Number.isFinite(msg.x) ? Math.max(0, Math.min(112, msg.x)) : me.x;
       let nextY = Number.isFinite(msg.y) ? Math.max(0, Math.min(64, msg.y)) : me.y;
 
-      // Basic anti-speedhack check when staying within the same scene
       if (!sceneChanged) {
         const dtSec = Math.max(0.08, (now - me.lastMoveTs) / 1000);
         const dx = nextX - me.x;
@@ -403,7 +562,6 @@ wss.on('connection', (ws, req) => {
       me.guardMoveDir = msg.guardMoveDir === -1 ? -1 : 1;
       if (typeof msg.outfit === 'string') me.outfit = sanitizeText(msg.outfit, 24) || 'default';
 
-      // Delta compression: only flag dirty if state actually changed
       const sig = `${me.sceneId}|${me.character}|${me.x}|${me.y}|${me.facing}|${me.viewMode}|${me.moving}|${me.onGround}|${me.walkFrame}|${me.sprinting}|${me.action}|${me.combatGuard}|${me.blocking}|${me.guardMoveDir}|${me.outfit}`;
       if (sig !== me.lastSnapshotSig || sceneChanged) {
         me.lastSnapshotSig = sig;
@@ -482,6 +640,11 @@ wss.on('connection', (ws, req) => {
   });
 
   ws.on('close', () => {
+    clearTimeout(joinTimer);
+    const cur = wsConnByIp.get(clientIp) || 1;
+    if (cur <= 1) wsConnByIp.delete(clientIp);
+    else wsConnByIp.set(clientIp, cur - 1);
+
     if (!me) return;
     duelManager.handleDisconnect(me.id);
     players.delete(me.id);
@@ -489,7 +652,7 @@ wss.on('connection', (ws, req) => {
   });
 });
 
-// Master 20 Hz tick loop: scene-scoped delta room_snapshot + authoritative duel tick
+// Master 20 Hz tick loop
 const tickTimer = setInterval(() => {
   const now = Date.now();
   duelManager.tick(now);
@@ -501,7 +664,6 @@ const tickTimer = setInterval(() => {
 
     const pub = publicPlayer(p);
     if (p.lastBroadcastScene !== p.sceneId) {
-      // Notify players in old scene of scene change via snapshot, and ensure new scene gets full state
       const oldScene = p.lastBroadcastScene;
       p.lastBroadcastScene = p.sceneId;
       if (!dirtyByScene.has(oldScene)) dirtyByScene.set(oldScene, []);
@@ -521,9 +683,15 @@ const tickTimer = setInterval(() => {
   }
 }, TICK_MS);
 
-// 15 s heartbeat to detect and evict ghost mobile/TCP sockets
+// 15 s heartbeat, rate-limiter cleanup & periodic session pruning
 const heartbeatTimer = setInterval(() => {
   authRateLimiter.cleanup();
+  saveRateLimiter.cleanup();
+  guildRateLimiter.cleanup();
+  heartbeatCycles++;
+  if (heartbeatCycles % 60 === 0) {
+    try { db.pruneExpiredSessions(); } catch {}
+  }
   for (const ws of wss.clients) {
     if (ws.isAlive === false) {
       ws.terminate();
@@ -548,6 +716,9 @@ function gracefulShutdown(signal) {
   clearInterval(heartbeatTimer);
   clearInterval(backupTimer);
 
+  // Refund any escrowed duel wagers before terminating connections
+  duelManager.refundAllOnShutdown();
+
   broadcastAll({ type: 'server_restarting', reconnectMs: 3000 });
 
   for (const ws of wss.clients) {
@@ -560,7 +731,6 @@ function gracefulShutdown(signal) {
     process.exit(0);
   });
 
-  // Safety timeout if connections linger
   setTimeout(() => {
     db.checkpointAndClose();
     process.exit(0);
@@ -577,5 +747,5 @@ process.on('unhandledRejection', (reason) => {
 });
 
 server.listen(PORT, HOST, () => {
-  logger.info('server_started', { host: HOST, port: PORT, dbPath: db.dbPath });
+  logger.info('server_started', { host: HOST, port: PORT, dbPath: db.dbPath, trustProxy: TRUST_PROXY });
 });

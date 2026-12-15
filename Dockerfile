@@ -11,7 +11,9 @@ COPY server.js ./
 COPY src ./src
 COPY public ./public
 
-RUN mkdir -p /app/data /app/backups
+RUN mkdir -p /app/data /app/backups && chown -R node:node /app
+USER node
+
 VOLUME ["/app/data", "/app/backups"]
 
 EXPOSE 3000

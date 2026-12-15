@@ -665,7 +665,12 @@ function syncSaveToServer(snapshot) {
     fetch(base + '/api/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + game.authToken },
-      body: JSON.stringify({ username: game.username, token: game.authToken, save: snapshot })
+      body: JSON.stringify({ save: snapshot })
+    }).then(r => r.ok ? r.json() : null).then(data => {
+      if (data && Number.isFinite(data.gold) && data.gold !== game.gold) {
+        game.gold = data.gold;
+        if (typeof updateHUD === 'function') updateHUD();
+      }
     }).catch(() => {});
   }, 500);
 }
@@ -760,7 +765,7 @@ async function loginAccount(username, password) {
         writeAllLocalAccounts(accounts);
         try { localStorage.setItem(LAST_ACCOUNT_KEY, key); } catch (e) {}
         return { ok: true, username: game.username };
-      } else if (r.status === 401 || r.status === 404) {
+      } else if (r.status === 401 || r.status === 404 || r.status === 429) {
         const data = await r.json().catch(() => ({}));
         return { ok: false, error: data.error || 'Usuario o contraseña incorrectos.' };
       }
@@ -782,12 +787,20 @@ async function loginAccount(username, password) {
 
 function logoutAccount() {
   saveProgress();
+  const base = getApiBaseUrl();
+  const tok = game.authToken;
+  if (base && tok) {
+    fetch(base + '/api/logout', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + tok }
+    }).catch(() => {});
+  }
   try { localStorage.removeItem('lucero_active_session'); } catch (e) {}
   if (typeof closeAllModals === 'function') closeAllModals();
   game.entered = false;
   game.accountKey = null;
   game.authToken = null;
-  if (net && net.ws) { try { net.ws.close(); } catch (e) {} }
+  if (net && typeof net.disconnect === 'function') { try { net.disconnect(); } catch (e) {} }
   document.getElementById('topHud')?.classList.add('hidden');
   document.getElementById('entryOverlay')?.classList.remove('hidden');
   const pwd = document.getElementById('passwordInput');
