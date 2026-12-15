@@ -1,7 +1,7 @@
 {
-  "name": "lucero",
+  "name": "alteva",
   "version": "2.1.0",
-  "description": "Servidor multijugador WebSocket para Lucero",
+  "description": "Servidor multijugador WebSocket para Alteva",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

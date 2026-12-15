@@ -1,7 +1,7 @@
 'use strict';
 
 (function () {
-  const SESSION_KEY = 'lucero_session';
+  const SESSION_KEY = 'alteva_session';
   const CHAR_NAMES = {
     heroine: 'Clara',
     hero: 'Viajero',
@@ -22,7 +22,7 @@
 
   function loadStoredSession() {
     try {
-      localStorage.removeItem('lucero_active_session');
+      localStorage.removeItem('alteva_active_session');
       const raw = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
       if (raw && typeof raw.token === 'string' && raw.token.length >= 32) {
         return raw;
@@ -48,7 +48,7 @@
     currentAccount = null;
     try {
       localStorage.removeItem(SESSION_KEY);
-      localStorage.removeItem('lucero_active_session');
+      localStorage.removeItem('alteva_active_session');
     } catch {}
   }
 
@@ -484,7 +484,7 @@
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('from') === 'play') {
-      showBox($('globalNotice'), 'Inicia sesión o crea una cuenta aquí para entrar al Valle de Lucero.', 'info');
+      showBox($('globalNotice'), 'Inicia sesión o crea una cuenta aquí para entrar al Valle de Alteva.', 'info');
     }
 
     const stored = loadStoredSession();

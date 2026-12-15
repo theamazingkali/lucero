@@ -449,6 +449,10 @@ const server = http.createServer(async (req, res) => {
       return sendHttpJson(res, err.statusCode || 400, { error: err.message });
     }
 
+    if (typeof body.username !== 'string' || typeof body.password !== 'string') {
+      return sendHttpJson(res, 400, { error: 'Usuario y contraseña deben ser texto.' });
+    }
+
     const cleanName = sanitizeText(body.username, 18);
     const key = normalizeUserKey(cleanName);
     const rawPass = String(body.password || '');
@@ -548,7 +552,11 @@ const server = http.createServer(async (req, res) => {
 
     const nextFields = {};
     if (typeof body.username === 'string' && body.username.trim()) {
-      const cleanName = sanitizeText(body.username, 18);
+      if (typeof body.username !== 'string' || typeof body.password !== 'string') {
+      return sendHttpJson(res, 400, { error: 'Usuario y contraseña deben ser texto.' });
+    }
+
+    const cleanName = sanitizeText(body.username, 18);
       nextFields.username = cleanName;
       nextFields.usernameKey = normalizeUserKey(cleanName);
     }
@@ -586,8 +594,12 @@ const server = http.createServer(async (req, res) => {
     const session = db.verifySession(token);
     if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
 
-    const currentPassword = String(body.currentPassword || '');
-    const newPassword = String(body.newPassword || '');
+    if (typeof body.currentPassword !== 'string' || typeof body.newPassword !== 'string') {
+      return sendHttpJson(res, 400, { error: 'Las contraseñas deben ser texto.' });
+    }
+
+    const currentPassword = body.currentPassword;
+    const newPassword = body.newPassword;
     if (newPassword.length < MIN_PASSWORD_LEN) {
       return sendHttpJson(res, 400, { error: `La nueva contraseña debe tener al menos ${MIN_PASSWORD_LEN} caracteres.` });
     }

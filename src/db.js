@@ -3,7 +3,27 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const Database = require('better-sqlite3');
+const { DatabaseSync } = require('node:sqlite');
+function openSqliteDb(dbPath) {
+  const db = new DatabaseSync(dbPath);
+  let txDepth = 0;
+  db.pragma = (sql) => db.exec(`PRAGMA ${sql};`);
+  db.transaction = (fn) => (...args) => {
+    const sp = `sp_${txDepth++}`;
+    db.exec(txDepth === 1 ? 'BEGIN' : `SAVEPOINT ${sp}`);
+    try {
+      const res = fn(...args);
+      db.exec(txDepth === 1 ? 'COMMIT' : `RELEASE SAVEPOINT ${sp}`);
+      txDepth--;
+      return res;
+    } catch (err) {
+      try { db.exec(txDepth === 1 ? 'ROLLBACK' : `ROLLBACK TO SAVEPOINT ${sp}`); } catch {}
+      txDepth--;
+      throw err;
+    }
+  };
+  return db;
+}
 const bcrypt = require('bcryptjs');
 const logger = require('./logger');
 const whitelist = require('./whitelist.json');
@@ -44,7 +64,7 @@ function createDatabase(options = {}) {
 
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
-  const db = new Database(dbPath);
+  const db = openSqliteDb(dbPath);
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
   db.pragma('foreign_keys = ON');
@@ -211,7 +231,7 @@ function createDatabase(options = {}) {
   function extractCharacterFields(save, { allowFullGold = false } = {}) {
     const s = save && typeof save === 'object' && !Array.isArray(save) ? save : {};
     const rawGold = Number.isFinite(Number(s.gold)) ? Math.max(0, Math.floor(Number(s.gold))) : 0;
-    const gold = allowFullGold ? rawGold : Math.min(MAX_INITIAL_GOLD, rawGold);
+    const gold = allowFullGold ? rawGold : 0;
     const stats = {
       hunger: clamp(s.hunger, 0, 100, 100),
       thirst: clamp(s.thirst, 0, 100, 100),

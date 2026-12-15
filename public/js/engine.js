@@ -1,4 +1,4 @@
-// Lucero — Asset Manifest Loader (Lazy Scene Loading + 10-Scene LRU Cache) & Core Engine
+// Alteva — Asset Manifest Loader (Lazy Scene Loading + 10-Scene LRU Cache) & Core Engine
 const images = {};
 let assetManifest = null;
 const SCENE_LRU_MAX = 10;
@@ -796,8 +796,8 @@ function logoutAccount() {
     }).catch(() => {});
   }
   try {
-    localStorage.removeItem('lucero_active_session');
-    localStorage.removeItem('lucero_session');
+    localStorage.removeItem('alteva_active_session');
+    localStorage.removeItem('alteva_session');
   } catch (e) {}
   if (typeof closeAllModals === 'function') closeAllModals();
   game.entered = false;
@@ -1303,7 +1303,7 @@ const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 
-let touchPref = localStorage.getItem('lucero_touch_pref') || 'auto';
+let touchPref = localStorage.getItem('alteva_touch_pref') || 'auto';
 function isTouchUIActive() {
   if (touchPref === 'on') return true;
   if (touchPref === 'off') return false;
@@ -4066,7 +4066,7 @@ document.getElementById('btnHudMute').addEventListener('click', () => {
   document.querySelectorAll('[data-touch-pref]').forEach(btn => {
     btn.addEventListener('click', () => {
       touchPref = btn.dataset.touchPref;
-      try { localStorage.setItem('lucero_touch_pref', touchPref); } catch (e) {}
+      try { localStorage.setItem('alteva_touch_pref', touchPref); } catch (e) {}
       document.querySelectorAll('[data-touch-pref]').forEach(b => {
         b.classList.toggle('pixel-btn-primary', b.dataset.touchPref === touchPref);
       });
@@ -4309,9 +4309,9 @@ document.getElementById('btnHudMute').addEventListener('click', () => {
     }
 
     try {
-      localStorage.removeItem('lucero_active_session');
+      localStorage.removeItem('alteva_active_session');
       if (game.authToken) {
-        localStorage.setItem('lucero_session', JSON.stringify({
+        localStorage.setItem('alteva_session', JSON.stringify({
           token: game.authToken,
           username: game.username,
           server: srv
@@ -4343,9 +4343,9 @@ document.getElementById('btnHudMute').addEventListener('click', () => {
     rafId = requestAnimationFrame(loop);
 
     try {
-      localStorage.removeItem('lucero_active_session');
+      localStorage.removeItem('alteva_active_session');
       const base = getApiBaseUrl();
-      const sess = JSON.parse(localStorage.getItem('lucero_session') || 'null');
+      const sess = JSON.parse(localStorage.getItem('alteva_session') || 'null');
       if (base && sess && sess.token) {
         const r = await fetch(base + '/api/account', {
           headers: { 'Authorization': 'Bearer ' + sess.token }
@@ -4369,7 +4369,7 @@ document.getElementById('btnHudMute').addEventListener('click', () => {
           net.connect(sess.server || '');
           return;
         } else {
-          localStorage.removeItem('lucero_session');
+          localStorage.removeItem('alteva_session');
         }
       }
       // On hosted HTTP/HTTPS server, all login & account management lives on the landing page (/)

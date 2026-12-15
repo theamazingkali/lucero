@@ -1,4 +1,4 @@
-// Lucero — Static World Data (Items, Recipes, Quests, Scenes, NPCs & Audio)
+// Alteva — Static World Data (Items, Recipes, Quests, Scenes, NPCs & Audio)
 // === DATA_WORLD.JS: 40 ESCENAS (32 EXTERIORES + 8 INTERIORES), 12 NPCS, 2 MASCOTAS, 65 ITEMS, 11 RECETAS, 55 ENCARGOS, 10 ACCIONES SOCIALES ===
 
 const W = 112, H = 64;

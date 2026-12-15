@@ -1,4 +1,4 @@
-# Lucero (Multijugador)
+# Alteva (Multijugador)
 
 Incluye 32 escenas exteriores + 8 interiores caminables, 12 NPCs, 2 mascotas, cocina paso a paso de 4 fases, sistema de necesidades vitales, 55 encargos interconectados y ruleta radial social (R → R) sincronizada por WebSocket.
 

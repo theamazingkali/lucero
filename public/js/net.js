@@ -1,4 +1,4 @@
-// Lucero — Multiplayer Network Client (Authenticated WS, Room Snapshots, Authoritative Duels & Auto-Reconnect)
+// Alteva — Multiplayer Network Client (Authenticated WS, Room Snapshots, Authoritative Duels & Auto-Reconnect)
 const net = {
   ws: null,
   myId: null,
