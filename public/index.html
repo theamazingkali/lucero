@@ -2159,6 +2159,81 @@ function isSitAction(act) {
       || act === 'sit_ground' || act === 'sit_ground_down' || act === 'sit_ground_up';
 }
 
+// Controlador orgánico y pausado para el reposo en banca (32f = 4 actos de 8f)
+// Mantiene pausas tranquilas entre gestos, permite quedarse quieto y elige el siguiente gesto sin repetir el mismo patrón
+function getBenchSitFrame(state, nF) {
+  if (nF < 32) return Math.floor(game.time * 1.8) % Math.max(1, nF);
+  const now = game.time;
+  let st = state._benchSitAnim;
+  if (!st || (now - st.lastT) > 1.2) {
+    st = { mode: 'rest', t: 0, dur: 2.8 + Math.random() * 2.8, lastGesture: '', lastT: now };
+    state._benchSitAnim = st;
+  }
+  const dt = Math.max(0, Math.min(0.2, now - st.lastT));
+  st.lastT = now;
+  st.t += dt;
+
+  if (st.mode === 'rest') {
+    if (st.t >= st.dur) {
+      st.t = 0;
+      const roll = Math.random();
+      if (roll < 0.28) {
+        // Quedarse quieto / respirar suavemente con brisa otro rato
+        st.mode = 'breeze';
+        st.dur = 3.8;
+      } else {
+        // Elegir un gesto distinto al anterior en orden aleatorio
+        const pool = ['legs', 'chin', 'cross'].filter(g => g !== st.lastGesture);
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        st.lastGesture = pick;
+        st.mode = pick;
+        st.dur = pick === 'cross' ? 4.8 : (pick === 'chin' ? 3.8 : 3.5);
+      }
+    }
+    // En reposo quieto: casi inmóvil con respiración muy sutil (f0 y f1)
+    const breathe = Math.sin(now * 1.15);
+    return breathe > 0.72 ? 1 : 0;
+  }
+
+  const prog = Math.min(0.999, st.t / Math.max(0.1, st.dur));
+  if (st.t >= st.dur) {
+    // Volver siempre a una pausa tranquila (3.5s - 7.5s) antes de la siguiente acción
+    st.mode = 'rest';
+    st.t = 0;
+    st.dur = 3.5 + Math.random() * 4.0;
+    return 0;
+  }
+  if (st.mode === 'breeze') return Math.floor(prog * 8);          // 0..7  (respiración y brisa)
+  if (st.mode === 'legs')   return 8 + Math.floor(prog * 8);      // 8..15 (mover y balancear piernas)
+  if (st.mode === 'chin')   return 16 + Math.floor(prog * 8);     // 16..23 (rascarse la barbilla)
+  if (st.mode === 'cross')  return 24 + Math.floor(prog * 8);     // 24..31 (recargarse y cruzar piernas)
+  return 0;
+}
+
+// Reposo pausado sentado en el suelo: permanece tranquilo con ráfagas ocasionales de brisa en la bufanda
+function getGroundSitFrame(state, nF) {
+  const now = game.time;
+  let st = state._groundSitAnim;
+  if (!st || (now - st.lastT) > 1.2) {
+    st = { mode: 'rest', t: 0, dur: 2.5 + Math.random() * 3.5, lastT: now };
+    state._groundSitAnim = st;
+  }
+  const dt = Math.max(0, Math.min(0.2, now - st.lastT));
+  st.lastT = now;
+  st.t += dt;
+  if (st.mode === 'rest') {
+    if (st.t >= st.dur) {
+      st.mode = 'breeze'; st.t = 0; st.dur = 2.8;
+    }
+    return Math.sin(now * 1.1) > 0.7 ? 1 : 0;
+  }
+  if (st.t >= st.dur) {
+    st.mode = 'rest'; st.t = 0; st.dur = 3.5 + Math.random() * 4.5;
+    return 0;
+  }
+  return Math.min(nF - 1, Math.floor((st.t / st.dur) * nF));
+}
+
 function findNearbyBench(maxDist = 11) {
   const sc = SCENES[game.sceneId];
   if (!sc || !sc.nodes) return null;
@@ -3082,9 +3157,9 @@ function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
   else if (act === 'sit_bench_down' && images[prefix + '_sit_bench_down']) { img = images[prefix + '_sit_bench_down']; row = 0; const nF = Math.max(6, Math.round(img.width / 48)); col = Math.min(nF - 1, Math.floor(prog * nF)); }
   else if (act === 'sit_bench_up' && images[prefix + '_sit_bench_up']) { img = images[prefix + '_sit_bench_up']; row = 0; const nF = Math.max(6, Math.round(img.width / 48)); col = Math.min(nF - 1, Math.floor(prog * nF)); }
   else if (act === 'sit_ground_down' && images[prefix + '_sit_ground_down']) { img = images[prefix + '_sit_ground_down']; row = 0; const nF = Math.max(12, Math.round(img.width / 48)); col = Math.min(nF - 1, Math.floor(prog * nF)); }
-  else if (act === 'sit_ground' && images[prefix + '_sit_ground']) { img = images[prefix + '_sit_ground']; row = 0; const nF = Math.max(6, Math.round(img.width / 48)); col = Math.floor(game.time * 3.0) % nF; }
+  else if (act === 'sit_ground' && images[prefix + '_sit_ground']) { img = images[prefix + '_sit_ground']; row = 0; const nF = Math.max(6, Math.round(img.width / 48)); col = getGroundSitFrame(state, nF); }
   else if (act === 'sit_ground_up' && images[prefix + '_sit_ground_up']) { img = images[prefix + '_sit_ground_up']; row = 0; const nF = Math.max(12, Math.round(img.width / 48)); col = Math.min(nF - 1, Math.floor(prog * nF)); }
-  else if (act === 'sit')      { if (images[prefix + '_sit']) { img = images[prefix + '_sit']; row = 0; const nF = Math.max(8, Math.round(img.width / 48)); col = Math.floor(game.time * 3.6) % nF; } else { img = images[prefix + '_life']; row = 0; col = (Math.floor(game.time * 0.6) % 2); } }
+  else if (act === 'sit')      { if (images[prefix + '_sit']) { img = images[prefix + '_sit']; row = 0; const nF = Math.max(8, Math.round(img.width / 48)); col = getBenchSitFrame(state, nF); } else { img = images[prefix + '_life']; row = 0; col = (Math.floor(game.time * 0.6) % 2); } }
   else if (act === 'nap')      { img = images[prefix + '_life'];   row = 1; col = 3; }
   else if (act === 'sleep')    { img = images[prefix + '_life'];   row = 1; col = 0; }
   else if (act === 'yawn')     { img = images[prefix + '_life'];   row = 0; col = 3; }
