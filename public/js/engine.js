@@ -1149,6 +1149,26 @@ function drawPixelShadow(ctx, cx, gy, width, isSitting) {
   ctx.fillRect(Math.round(cx - coreW / 2), y0, coreW, 2);
 }
 
+const COMBAT_SPRITE_SCALE = 0.90;
+function drawCombatCell(ctx, styledImg, col, wx, wy, scGroundY, flip, shiftX, alpha=1.0, shadowRatio=1.0) {
+  const cW = 72, cH = 56, cAnchorX = 32, cGroundY = 52;
+  const footX = Math.round(wx * S + shiftX);
+  const footY = Math.round(wy * S);
+  const shW = Math.round(18 * shadowRatio);
+  ctx.fillStyle = 'rgba(34, 32, 28, 0.36)';
+  ctx.fillRect(footX - Math.round(shW / 2), scGroundY * S, shW, 2);
+  ctx.save();
+  ctx.translate(footX, footY);
+  ctx.scale(COMBAT_SPRITE_SCALE, COMBAT_SPRITE_SCALE);
+  const prevAlpha = ctx.globalAlpha;
+  if (alpha < 1.0) ctx.globalAlpha = alpha;
+  const localX = Math.round(-(flip ? (cW - cAnchorX) : cAnchorX));
+  const localY = Math.round(-cGroundY - 1);
+  drawLitCell(ctx, styledImg, col * cW, 0, localX, localY, flip, cW, cH);
+  ctx.globalAlpha = prevAlpha;
+  ctx.restore();
+}
+
 function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
   const prefix = PLAYABLE_CHARS.includes(charKey) ? charKey : 'heroine';
   let img = images[prefix] || images.hero;
@@ -1259,16 +1279,11 @@ function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
         if (images[gwKey]) {
           const gImg = images[gwKey];
           const gCol = (state.walkFrame || 0) % 8;
-          const gW = 72, gH = 56, gAnchorX = 32, gGroundY = 52;
           const gFlip = state.facing < 0;
           const gShiftX = (state.facing < 0 ? -inwardPx : inwardPx);
-          const gDrawX = Math.round(wx * S - (gFlip ? (gW - gAnchorX) : gAnchorX) + gShiftX);
-          const gDrawY = Math.round(wy * S - gGroundY - 1);
-          ctx.fillStyle = 'rgba(34, 32, 28, 0.36)';
-          ctx.fillRect(Math.round(wx * S + gShiftX - 9), scGroundY * S, 18, 2);
           const outfitId = state.outfit || 'default';
           const styledImg = (outfitId !== 'default') ? getOutfitSheet(gImg, prefix, outfitId) : gImg;
-          drawLitCell(ctx, styledImg, gCol * gW, 0, gDrawX, gDrawY, gFlip, gW, gH);
+          drawCombatCell(ctx, styledImg, gCol, wx, wy, scGroundY, gFlip, gShiftX);
           return;
         }
       }
