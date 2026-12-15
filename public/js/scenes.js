@@ -357,7 +357,7 @@ const SCENES = {
     portal:{ x:34, target:'orchard_hill', spawnX:22, label:'Subir a la Sierra ↑' },
     relic:{ id:'r_mill', x:94, y:50, title:'Espiga Dorada', text:'Un amuleto de espiga trenzada dejado junto al muro del molino.' },
     doors:[ { x:82, target:'windmill_hill', spawnX:72, label:'Subir Sendero: Colina del Molino ↑' } ],
-    nodes:[ { kind:'campfire', x:72, label:'Fogata de Viaje' } ],
+    nodes:[  ],
     spots:[ { x:54, label:'Hito', title:'Piedra de Camino', text:'Señala el bosque al este y un sendero que asciende hacia la sierra y el observatorio.' } ]
   },
   forest: {
@@ -434,7 +434,7 @@ const SCENES = {
   alpine_lake: {
     id:'alpine_lake', name:'Laguna de la Sierra', biome:'river', groundY:60, left:'stone_pass', right:'observatory', ambient:'water',
     relic:{ id:'r_crystal', x:68, y:52, title:'Cuarzo de la Laguna', text:'Un cristal transparente hallado junto a la orilla fría.' },
-    nodes:[ { kind:'fish', x:38, waterX:56, waterY:50, pool:['trout','gold_carp','moonfish'], label:'Pescar en la Laguna' }, { kind:'campfire', x:86, label:'Fogata Alpina' } ],
+    nodes:[ { kind:'fish', x:38, waterX:56, waterY:50, pool:['trout','gold_carp','moonfish'], label:'Pescar en la Laguna' } ],
     spots:[]
   },
   observatory: {
@@ -471,7 +471,6 @@ const SCENES = {
   pass_hermitage: {
     id:'pass_hermitage', name:'Ermita del Viento', biome:'town', groundY:58, left:'pass_hotspring', right:'pass_skybridge', ambient:'motes',
     nodes:[
-      { kind:'campfire', x:20, label:'Fogata de la Ermita' },
       { kind:'bench', x:90, label:'Sentarse en el Mirador' }
     ],
     spots:[ { x:56, label:'Ermita', title:'Ermita del Viento', text:'Los pastores encendían estos faroles para guiar a los viajeros cuando la niebla cubría la cordillera.' } ]
@@ -522,7 +521,7 @@ const SCENES = {
     id:'ancient_hollow', name:'Árbol Milenario', biome:'forest', groundY:59, left:'canopy_bridge', right:'forest_glade', ambient:'leaves',
     relic:{ id:'r_acorn', x:68, y:50, title:'Bellota de Ámbar', text:'Una resina dorada con forma de bellota resguardada entre las raíces.' },
     doors:[ { x:42, target:'hollow_heart', spawnX:14, label:'Entrar al Tronco: Corazón del Roble ↑' } ],
-    nodes:[ { kind:'bench', x:56, label:'Sentarse bajo el Roble' }, { kind:'forage', x:78, pool:['pine_resin','firewood','mushroom','berries'], label:'Raíces Antiguas' }, { kind:'campfire', x:24, label:'Fogata del Roble' } ],
+    nodes:[ { kind:'bench', x:56, label:'Sentarse bajo el Roble' }, { kind:'forage', x:78, pool:['pine_resin','firewood','mushroom','berries'], label:'Raíces Antiguas' } ],
     spots:[]
   },
   forest_glade: {
@@ -557,7 +556,7 @@ const SCENES = {
   arch_sea_balcony: {
     id:'arch_sea_balcony', name:'Mirador Secreto del Arco', biome:'coast', groundY:57, left:'arch_bell_square', right:null, maxX:102, ambient:'water',
     relic:{ id:'r_arch_key', x:26, y:50, title:'Llave Antigua del Arco', text:'Una llave de hierro forjado hallada al pie del mirador colgado sobre el mar.' },
-    nodes:[ { kind:'campfire', x:58, label:'Fogata del Mirador' }, { kind:'bench', x:84, label:'Sentarse a Mirar el Mar' } ],
+    nodes:[ { kind:'bench', x:84, label:'Sentarse a Mirar el Mar' } ],
     spots:[ { x:84, label:'Banco', title:'Balcón sobre el Mar', text:'El rincón más tranquilo del casco viejo: desde aquí el océano parece infinito.' } ]
   },
 
@@ -676,7 +675,6 @@ const SCENES = {
     portal:{ x:92, target:'arch_bell_square', spawnX:14, label:'Cruzar Arco: Plazuela del Campanario ↑' },
     relic:{ id:'r_citadel_crest', x:46, y:50, title:'Escudo de la Alcazaba', text:'Un antiguo blasón de bronce con el faro y las olas grabado por los fundadores.' },
     nodes:[
-      { kind:'campfire', x:26, label:'Brasero de la Alcazaba' },
       { kind:'bench', x:72, label:'Contemplar los Tejados' }
     ],
     spots:[ { x:56, label:'Muralla', title:'Mirador de la Alcazaba', text:'Desde la muralla alta se dominan todos los tejados de terracota, los campanarios y el mar.' } ]
