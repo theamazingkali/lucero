@@ -41,6 +41,8 @@ function publicPlayer(p) {
     sceneId: p.sceneId, x: p.x, y: p.y, facing: p.facing,
     viewMode: p.viewMode, moving: p.moving, onGround: p.onGround,
     walkFrame: p.walkFrame, sprinting: !!p.sprinting, action: p.action || '',
+    actionDur: Number(p.actionDur) || 0, actionTimer: Number(p.actionTimer) || 0,
+    combatGuard: !!p.combatGuard, blocking: !!p.blocking, guardMoveDir: p.guardMoveDir === -1 ? -1 : 1,
     outfit: p.outfit || 'default'
   };
 }
@@ -140,6 +142,7 @@ wss.on('connection', (ws) => {
         x: Number.isFinite(msg.x) ? Math.max(0, Math.min(112, msg.x)) : 44,
         y: Number.isFinite(msg.y) ? Math.max(0, Math.min(64, msg.y)) : 59,
         facing: 1, viewMode: 'side', moving: false, onGround: true, walkFrame: 0, sprinting: false, action: '',
+        actionDur: 0, actionTimer: 0, combatGuard: false, blocking: false, guardMoveDir: 1,
         outfit: sanitizeText(msg.outfit, 24) || 'default', lastChat: 0
       };
       players.set(id, me);
@@ -162,6 +165,11 @@ wss.on('connection', (ws) => {
       me.walkFrame = Number.isInteger(msg.walkFrame) ? Math.max(0, Math.min(7, msg.walkFrame)) : 0;
       me.sprinting = Boolean(msg.sprinting);
       me.action = sanitizeText(msg.action, 24);
+      me.actionDur = Number.isFinite(msg.actionDur) ? Math.max(0, Math.min(120, msg.actionDur)) : 0;
+      me.actionTimer = Number.isFinite(msg.actionTimer) ? Math.max(0, Math.min(120, msg.actionTimer)) : 0;
+      me.combatGuard = Boolean(msg.combatGuard);
+      me.blocking = Boolean(msg.blocking);
+      me.guardMoveDir = msg.guardMoveDir === -1 ? -1 : 1;
       if (typeof msg.outfit === 'string') me.outfit = sanitizeText(msg.outfit, 24) || 'default';
       broadcast({ type: 'player_state', ...publicPlayer(me) }, me.id);
       return;

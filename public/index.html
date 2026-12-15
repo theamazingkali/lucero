@@ -2269,11 +2269,17 @@ const net = {
     const now = performance.now();
     if (!force && now - this.lastSync < 65) return;
     const p = game.player;
+    const isGuard = !!(game.combatGuard || (combatLastTime > 0 && performance.now() - combatLastTime < 4500));
     const payload = {
       type:'state', sceneId:game.sceneId, character:game.character,
       x:Math.round(p.x * 10) / 10, y:Math.round(p.y * 10) / 10,
       facing:p.facing, viewMode:p.viewMode, moving:p.moving,
       onGround:p.onGround, walkFrame:p.walkFrame, sprinting:!!p.sprinting, action:p.action || '',
+      actionDur: p.action ? Math.round((p.actionDur || 0) * 100) / 100 : 0,
+      actionTimer: p.action ? Math.round((p.actionTimer || 0) * 100) / 100 : 0,
+      combatGuard: isGuard,
+      blocking: !!p.blocking,
+      guardMoveDir: p.guardMoveDir === -1 ? -1 : 1,
       outfit:game.wardrobe?.outfit || 'default'
     };
     const key = JSON.stringify(payload);
@@ -2316,7 +2322,19 @@ const net = {
         if (changed) { r.x = msg.x; r.y = msg.y; }
         r.facing = msg.facing; r.viewMode = msg.viewMode;
         r.moving = msg.moving; r.onGround = msg.onGround;
-        r.walkFrame = msg.walkFrame; r.sprinting = !!msg.sprinting; r.action = msg.action || null;
+        r.walkFrame = msg.walkFrame; r.sprinting = !!msg.sprinting;
+        const nextAct = msg.action || null;
+        const actChanged = r.action !== nextAct;
+        r.action = nextAct;
+        r.actionDur = Number(msg.actionDur) || (nextAct ? 2.0 : 0);
+        if (!nextAct) {
+          r.actionTimer = 0;
+        } else if (actChanged || (Number.isFinite(msg.actionTimer) && Math.abs((r.actionTimer || 0) - msg.actionTimer) > 0.25)) {
+          r.actionTimer = Number.isFinite(msg.actionTimer) && msg.actionTimer > 0 ? msg.actionTimer : r.actionDur;
+        }
+        r.combatGuard = !!msg.combatGuard;
+        r.blocking = !!msg.blocking;
+        r.guardMoveDir = msg.guardMoveDir === -1 ? -1 : 1;
         r.outfit = msg.outfit || 'default';
       }
     } else if (msg.type === 'player_leave') {
@@ -3040,7 +3058,11 @@ function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
       } else { row = 1; col = (state.vy || 0) < 0 ? 0 : 2; }
     }
     else if (state.moving) {
-      const inGuardWalk = !!images[prefix + '_sword_walk_fwd'] && (state.isSelf || state === game.player) && (game.combatGuard || (combatLastTime > 0 && performance.now() - combatLastTime < 4500));
+      const isSelfPlayer = (state.isSelf || state === game.player);
+      const isGuardActive = isSelfPlayer
+        ? (game.combatGuard || (combatLastTime > 0 && performance.now() - combatLastTime < 4500))
+        : !!state.combatGuard;
+      const inGuardWalk = !!images[prefix + '_sword_walk_fwd'] && isGuardActive;
       if (inGuardWalk) {
         const gwKey = (state.guardMoveDir < 0) ? (prefix + '_sword_walk_back') : (prefix + '_sword_walk_fwd');
         if (images[gwKey]) {
@@ -3066,7 +3088,7 @@ function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
     else if (state.viewMode === 'back')  { if (images[prefix + '_back']) { img = images[prefix + '_back']; row = 0; col = Math.floor(game.time * 3.5) % 8; } else { row = 0; col = 1; } allowFlip = false; }
     else if (state.viewMode === 'interact') { row = 0; col = 3; }
     else {
-      const isHoldingBlock = !!images[prefix + '_sword_block'] && (state.isSelf || state === game.player) && state.blocking && images[prefix + '_sword_block'];
+      const isHoldingBlock = !!images[prefix + '_sword_block'] && !!state.blocking;
       if (isHoldingBlock) {
         const bImg = images[prefix + '_sword_block'];
         const bCol = Math.floor(game.time * 6.0) % 8;
@@ -3082,7 +3104,12 @@ function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
         drawLitCell(ctx, styledImg, bCol * bW, 0, bDrawX, bDrawY, bFlip, bW, bH);
         return;
       }
-      const inSwordGuard = !!images[prefix + '_sword_idle'] && (state.isSelf || state === game.player) && (game.combatGuard || (combatLastTime > 0 && performance.now() - combatLastTime < 4500));
+      const isSelfGuard = (state.isSelf || state === game.player);
+      const inSwordGuard = !!images[prefix + '_sword_idle'] && (
+        isSelfGuard
+          ? (game.combatGuard || (combatLastTime > 0 && performance.now() - combatLastTime < 4500))
+          : !!state.combatGuard
+      );
       if (inSwordGuard && images[prefix + '_sword_idle']) {
         const gImg = images[prefix + '_sword_idle'];
         const gCol = Math.floor(game.time * 6.5) % 8;
@@ -3248,6 +3275,7 @@ function update(dt) {
   for (const r of game.remotes.values()) {
     r.x += (r.tx - r.x) * Math.min(1, dt * 14);
     r.y += (r.ty - r.y) * Math.min(1, dt * 14);
+    if (r.actionTimer > 0) r.actionTimer = Math.max(0, r.actionTimer - dt);
   }
   net.syncState(false);
 
