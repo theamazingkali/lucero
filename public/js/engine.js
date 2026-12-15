@@ -897,8 +897,9 @@ spriteTintCtx.imageSmoothingEnabled = false;
 
 function drawLitCell(targetCtx, img, sx, sy, dx, dy, flipX, cw=CELL, ch=CELL) {
   const sc = SCENES[game.sceneId];
-  const mode = (typeof getActiveVisualVariant === 'function') ? getActiveVisualVariant(sc) : 'noon';
-  if (mode === 'noon') {
+  const st = (typeof getLightingState === 'function') ? getLightingState(game.clock, sc) : null;
+  const isNeutral = !st || (st.isInterior || (st.mulR >= 253 && st.mulG >= 253 && st.mulB >= 253 && st.addA <= 0.01 && st.lampGain <= 0.02));
+  if (isNeutral) {
     targetCtx.save();
     if (flipX) {
       targetCtx.translate(dx + cw, dy);
@@ -920,51 +921,34 @@ function drawLitCell(targetCtx, img, sx, sy, dx, dy, flipX, cw=CELL, ch=CELL) {
   spriteTintCtx.clearRect(0, 0, cw, ch);
   spriteTintCtx.drawImage(img, sx, sy, cw, ch, 0, 0, cw, ch);
 
-  if (mode === 'morning') {
-    spriteTintCtx.globalCompositeOperation = 'source-atop';
-    spriteTintCtx.fillStyle = 'rgba(255, 224, 185, 0.14)';
-    spriteTintCtx.fillRect(0, 0, cw, ch);
-  } else if (mode === 'evening') {
-    spriteTintCtx.globalCompositeOperation = 'multiply';
-    spriteTintCtx.fillStyle = 'rgba(246, 198, 152, 1)';
-    spriteTintCtx.fillRect(0, 0, cw, ch);
-    spriteTintCtx.globalCompositeOperation = 'source-atop';
-    spriteTintCtx.fillStyle = 'rgba(232, 128, 60, 0.22)';
-    spriteTintCtx.fillRect(0, 0, cw, ch);
-    spriteTintCtx.globalCompositeOperation = 'destination-in';
-    spriteTintCtx.drawImage(img, sx, sy, cw, ch, 0, 0, cw, ch);
-  } else if (mode === 'night') {
-    const warm = (typeof getSceneNightLightWarmth === 'function')
-      ? getSceneNightLightWarmth(sc, dx + CELL * 0.5, dy + CELL * 0.5)
-      : 0;
-    const mr = Math.round(118 + (255 - 118) * warm);
-    const mg = Math.round(136 + (226 - 136) * warm);
-    const mb = Math.round(188 + (168 - 188) * warm);
+  const rawWarm = (st.lampGain > 0.04 && typeof getSceneNightLightWarmth === 'function')
+    ? getSceneNightLightWarmth(sc, dx + cw * 0.5, dy + ch * 0.5)
+    : 0;
+  const warm = rawWarm * st.lampGain;
+
+  const mr = Math.round(st.mulR + (255 - st.mulR) * warm);
+  const mg = Math.round(st.mulG + (226 - st.mulG) * warm);
+  const mb = Math.round(st.mulB + (170 - st.mulB) * warm);
+
+  if (mr < 254 || mg < 254 || mb < 254) {
     spriteTintCtx.globalCompositeOperation = 'multiply';
     spriteTintCtx.fillStyle = `rgba(${mr}, ${mg}, ${mb}, 1)`;
     spriteTintCtx.fillRect(0, 0, cw, ch);
-    spriteTintCtx.globalCompositeOperation = 'source-atop';
-    if (warm > 0.08) {
-      spriteTintCtx.fillStyle = `rgba(255, 206, 112, ${(0.22 * warm).toFixed(3)})`;
-      spriteTintCtx.fillRect(0, 0, cw, ch);
-    }
-    const coolA = 0.34 * (1 - warm * 0.85);
-    if (coolA > 0.02) {
-      spriteTintCtx.fillStyle = `rgba(26, 44, 96, ${coolA.toFixed(3)})`;
-      spriteTintCtx.fillRect(0, 0, cw, ch);
-    }
-    spriteTintCtx.globalCompositeOperation = 'destination-in';
-    spriteTintCtx.drawImage(img, sx, sy, cw, ch, 0, 0, cw, ch);
-  } else if (mode === 'rain') {
-    spriteTintCtx.globalCompositeOperation = 'multiply';
-    spriteTintCtx.fillStyle = 'rgba(196, 208, 222, 1)';
-    spriteTintCtx.fillRect(0, 0, cw, ch);
-    spriteTintCtx.globalCompositeOperation = 'source-atop';
-    spriteTintCtx.fillStyle = 'rgba(84, 108, 134, 0.20)';
-    spriteTintCtx.fillRect(0, 0, cw, ch);
-    spriteTintCtx.globalCompositeOperation = 'destination-in';
-    spriteTintCtx.drawImage(img, sx, sy, cw, ch, 0, 0, cw, ch);
   }
+
+  spriteTintCtx.globalCompositeOperation = 'source-atop';
+  const effAddA = st.addA * (1 - warm * 0.78);
+  if (effAddA > 0.01) {
+    spriteTintCtx.fillStyle = `rgba(${Math.round(st.addR)}, ${Math.round(st.addG)}, ${Math.round(st.addB)}, ${effAddA.toFixed(3)})`;
+    spriteTintCtx.fillRect(0, 0, cw, ch);
+  }
+  if (warm > 0.05) {
+    spriteTintCtx.fillStyle = `rgba(255, 206, 118, ${(0.22 * warm).toFixed(3)})`;
+    spriteTintCtx.fillRect(0, 0, cw, ch);
+  }
+
+  spriteTintCtx.globalCompositeOperation = 'destination-in';
+  spriteTintCtx.drawImage(img, sx, sy, cw, ch, 0, 0, cw, ch);
   spriteTintCtx.globalCompositeOperation = 'source-over';
 
   targetCtx.save();
@@ -1365,7 +1349,7 @@ function update(dt) {
 
   // Reloj del día y necesidades vitales (solo cuando estás explorando)
   if (game.entered && !isModalBlocking()) {
-    game.clock += dt * 0.085; // ~1 día cada 4.7 min
+    game.clock += dt * 0.055; // ~1 día cada 7.3 min (transiciones graduales)
     if (game.clock >= 24) { game.clock -= 24; game.day++; }
     // Clima dinámico: lluvia poco común (~14% de probabilidad cada ~75s reales)
     game.weatherTimer -= dt;
@@ -1699,46 +1683,162 @@ const rainDrops = Array.from({ length: 48 }, () => ({
 }));
 const rainSplashes = [];
 
+// === CICLO HORARIO FINO DE 24 HORAS CON ILUMINACIÓN GRADUAL CONTINUA ===
+const DAY_LIGHTING_KEYFRAMES = [
+  // h: hora (0..24), mode: variante visual en caché, tint: iluminación continua de sprites, ganancias dinámicas
+  { h: 0.00,  mode: 'night',     mulR: 118, mulG: 136, mulB: 188, addR: 26,  addG: 44,  addB: 96,  addA: 0.34, lampGain: 1.00, fireflyGain: 1.00, nightFactor: 1.00 },
+  { h: 4.00,  mode: 'night',     mulR: 118, mulG: 136, mulB: 188, addR: 26,  addG: 44,  addB: 96,  addA: 0.34, lampGain: 1.00, fireflyGain: 0.90, nightFactor: 1.00 },
+  { h: 5.15,  mode: 'predawn',   mulR: 158, mulG: 156, mulB: 204, addR: 72,  addG: 66,  addB: 122, addA: 0.24, lampGain: 0.72, fireflyGain: 0.32, nightFactor: 0.70 },
+  { h: 6.35,  mode: 'dawn',      mulR: 238, mulG: 208, mulB: 196, addR: 244, addG: 162, addB: 120, addA: 0.16, lampGain: 0.18, fireflyGain: 0.00, nightFactor: 0.18 },
+  { h: 8.50,  mode: 'morning',   mulR: 252, mulG: 246, mulB: 238, addR: 255, addG: 224, addB: 185, addA: 0.11, lampGain: 0.00, fireflyGain: 0.00, nightFactor: 0.00 },
+  { h: 11.50, mode: 'noon',      mulR: 255, mulG: 255, mulB: 255, addR: 255, addG: 255, addB: 255, addA: 0.00, lampGain: 0.00, fireflyGain: 0.00, nightFactor: 0.00 },
+  { h: 15.00, mode: 'noon',      mulR: 255, mulG: 255, mulB: 255, addR: 255, addG: 255, addB: 255, addA: 0.00, lampGain: 0.00, fireflyGain: 0.00, nightFactor: 0.00 },
+  { h: 16.75, mode: 'afternoon', mulR: 252, mulG: 232, mulB: 198, addR: 252, addG: 188, addB: 108, addA: 0.13, lampGain: 0.00, fireflyGain: 0.00, nightFactor: 0.04 },
+  { h: 18.35, mode: 'sunset',    mulR: 246, mulG: 196, mulB: 152, addR: 232, addG: 124, addB: 62,  addA: 0.22, lampGain: 0.38, fireflyGain: 0.05, nightFactor: 0.28 },
+  { h: 19.85, mode: 'dusk',      mulR: 168, mulG: 162, mulB: 206, addR: 78,  addG: 64,  addB: 132, addA: 0.28, lampGain: 0.80, fireflyGain: 0.55, nightFactor: 0.72 },
+  { h: 21.25, mode: 'night',     mulR: 118, mulG: 136, mulB: 188, addR: 26,  addG: 44,  addB: 96,  addA: 0.34, lampGain: 1.00, fireflyGain: 1.00, nightFactor: 1.00 },
+  { h: 24.00, mode: 'night',     mulR: 118, mulG: 136, mulB: 188, addR: 26,  addG: 44,  addB: 96,  addA: 0.34, lampGain: 1.00, fireflyGain: 1.00, nightFactor: 1.00 },
+];
+
+function smoothstep01(t) {
+  const c = t < 0 ? 0 : t > 1 ? 1 : t;
+  return c * c * (3 - 2 * c);
+}
+
+function getLightingState(clock = game.clock, sc = SCENES[game.sceneId]) {
+  const isInterior = !sc || sc.interior || CAVE_SCENES.has(sc.id);
+  const h = ((Number.isFinite(clock) ? clock : 9.0) % 24 + 24) % 24;
+  if (isInterior) {
+    return {
+      isInterior: true,
+      isRain: false,
+      fromMode: 'noon',
+      toMode: 'noon',
+      blend: 0,
+      mulR: 255, mulG: 255, mulB: 255,
+      addR: 255, addG: 255, addB: 255, addA: 0,
+      lampGain: 0,
+      fireflyGain: 0,
+      nightFactor: 0,
+    };
+  }
+
+  let a = DAY_LIGHTING_KEYFRAMES[0];
+  let b = DAY_LIGHTING_KEYFRAMES[DAY_LIGHTING_KEYFRAMES.length - 1];
+  for (let i = 0; i < DAY_LIGHTING_KEYFRAMES.length - 1; i++) {
+    if (h >= DAY_LIGHTING_KEYFRAMES[i].h && h <= DAY_LIGHTING_KEYFRAMES[i + 1].h) {
+      a = DAY_LIGHTING_KEYFRAMES[i];
+      b = DAY_LIGHTING_KEYFRAMES[i + 1];
+      break;
+    }
+  }
+  const span = Math.max(0.0001, b.h - a.h);
+  const t = smoothstep01((h - a.h) / span);
+  const lerp = (x, y) => x + (y - x) * t;
+
+  let mulR = lerp(a.mulR, b.mulR);
+  let mulG = lerp(a.mulG, b.mulG);
+  let mulB = lerp(a.mulB, b.mulB);
+  let addR = lerp(a.addR, b.addR);
+  let addG = lerp(a.addG, b.addG);
+  let addB = lerp(a.addB, b.addB);
+  let addA = lerp(a.addA, b.addA);
+  let lampGain = lerp(a.lampGain, b.lampGain);
+  let fireflyGain = lerp(a.fireflyGain, b.fireflyGain);
+  const nightFactor = lerp(a.nightFactor, b.nightFactor);
+
+  const isRain = game.weather === 'rain';
+  if (isRain) {
+    // En lluvia, modula la oscuridad suavemente según la hora real del día
+    const dim = 1 - nightFactor * 0.38;
+    mulR = 196 * dim;
+    mulG = 208 * dim;
+    mulB = 222 * (1 - nightFactor * 0.24);
+    addR = 84 * (1 - nightFactor * 0.55) + 22 * nightFactor * 0.55;
+    addG = 108 * (1 - nightFactor * 0.55) + 38 * nightFactor * 0.55;
+    addB = 134 * (1 - nightFactor * 0.45) + 84 * nightFactor * 0.45;
+    addA = 0.20 + nightFactor * 0.14;
+    lampGain = Math.max(lampGain * 0.78, nightFactor * 0.75);
+    fireflyGain = 0;
+  }
+
+  return {
+    isInterior: false,
+    isRain,
+    fromMode: isRain ? 'rain' : a.mode,
+    toMode: isRain ? 'rain' : b.mode,
+    blend: (isRain || a.mode === b.mode) ? 0 : t,
+    mulR, mulG, mulB,
+    addR, addG, addB, addA,
+    lampGain,
+    fireflyGain,
+    nightFactor,
+  };
+}
+
 function getTimePhase(clock = game.clock) {
-  if (clock >= 6 && clock < 11) return 'morning';
-  if (clock >= 11 && clock < 17) return 'noon';
-  if (clock >= 17 && clock < 20.5) return 'evening';
+  const h = ((Number.isFinite(clock) ? clock : 9.0) % 24 + 24) % 24;
+  if (h < 4.5)  return 'midnight';
+  if (h < 5.75) return 'predawn';
+  if (h < 7.75) return 'dawn';
+  if (h < 11.25) return 'morning';
+  if (h < 15.5) return 'noon';
+  if (h < 17.5) return 'afternoon';
+  if (h < 19.35) return 'sunset';
+  if (h < 21.0) return 'dusk';
   return 'night';
 }
 
 function getActiveVisualVariant(sc) {
   if (!sc || sc.interior || CAVE_SCENES.has(sc.id)) return 'noon';
   if (game.weather === 'rain') return 'rain';
-  return getTimePhase(game.clock);
+  const st = getLightingState(game.clock, sc);
+  return st.blend >= 0.5 ? st.toMode : st.fromMode;
 }
 
 function getTimeWeatherLabel() {
   const ph = getTimePhase(game.clock);
-  const names = { morning:'Mañana', noon:'Mediodía', evening:'Tarde', night:'Noche' };
-  if (game.weather === 'rain') return `${names[ph]} · Lluvia`;
-  return names[ph];
+  const names = {
+    midnight: 'Madrugada',
+    predawn: 'Alba',
+    dawn: 'Amanecer',
+    morning: 'Mañana',
+    noon: 'Mediodía',
+    afternoon: 'Media tarde',
+    sunset: 'Atardecer',
+    dusk: 'Crepúsculo',
+    night: 'Noche',
+  };
+  const label = names[ph] || 'Día';
+  if (game.weather === 'rain') return `${label} · Lluvia`;
+  return label;
 }
 
+const DEMO_TIME_STEPS = [
+  { clock: 5.15,  weather: 'clear', notice: 'Alba · Primeras luces sobre el horizonte' },
+  { clock: 6.35,  weather: 'clear', notice: 'Amanecer · Brisa rosada y oro suave' },
+  { clock: 9.00,  weather: 'clear', notice: 'Mañana · Luz clara mediterránea' },
+  { clock: 13.00, weather: 'clear', notice: 'Mediodía · Sol pleno' },
+  { clock: 16.75, weather: 'clear', notice: 'Media tarde · Luz cálida alargada' },
+  { clock: 18.35, weather: 'clear', notice: 'Atardecer · Cielo ámbar y faroles encendiéndose' },
+  { clock: 19.85, weather: 'clear', notice: 'Crepúsculo · Hora azul y primeras estrellas' },
+  { clock: 22.50, weather: 'clear', notice: 'Noche · Cielo estrellado y luciérnagas' },
+  { clock: 15.00, weather: 'rain',  notice: 'Lluvia suave · ¡Pican más rápido los peces!' },
+];
+
 function cycleTimeWeatherDemo() {
-  const ph = getTimePhase(game.clock);
+  let nextIdx = 0;
   if (game.weather === 'rain') {
-    game.weather = 'clear';
-    game.clock = 8.0;
-    showFloatingNotice('Mañana · Cielo despejado');
-  } else if (ph === 'morning') {
-    game.clock = 13.0;
-    showFloatingNotice('Mediodía · Sol pleno');
-  } else if (ph === 'noon') {
-    game.clock = 18.5;
-    showFloatingNotice('Tarde · Atardecer dorado');
-  } else if (ph === 'evening') {
-    game.clock = 22.0;
-    showFloatingNotice('Noche · Cielo estrellado');
+    nextIdx = 0;
   } else {
-    game.weather = 'rain';
-    game.clock = 14.5;
-    showFloatingNotice('Lluvia suave · ¡Pican más rápido los peces!');
+    const h = ((game.clock % 24) + 24) % 24;
+    const found = DEMO_TIME_STEPS.findIndex(s => s.weather === 'clear' && s.clock > h + 0.35);
+    nextIdx = found >= 0 ? found : DEMO_TIME_STEPS.length - 1;
   }
+  const step = DEMO_TIME_STEPS[nextIdx];
+  game.weather = step.weather;
+  game.clock = step.clock;
+  showFloatingNotice(step.notice);
   if (typeof updateHUD === 'function') updateHUD();
   saveProgress();
 }
@@ -2000,8 +2100,16 @@ function buildSceneVariantCanvas(sceneId, baseImg, mode) {
     }
   }
 
-  const lights = (mode === 'night' || mode === 'evening') ? getSceneNightLights(sceneId, SCENES[sceneId]) : [];
-  const lightGain = (mode === 'night') ? 1.0 : (mode === 'evening' ? 0.34 : 0.0);
+  const lightGainByMode = {
+    night: 1.0,
+    dusk: 0.78,
+    predawn: 0.72,
+    sunset: 0.38,
+    evening: 0.38,
+    dawn: 0.16,
+  };
+  const lightGain = lightGainByMode[mode] || 0.0;
+  const lights = lightGain > 0 ? getSceneNightLights(sceneId, SCENES[sceneId]) : [];
 
   // Paso 3: Gradación continua cielo + terreno + iluminación cálida de lámparas y ventanas
   for (let y = 0; y < CH; y++) {
@@ -2016,7 +2124,26 @@ function buildSceneVariantCanvas(sceneId, baseImg, mode) {
       let tr = r, tg = gr, tb = b;
       let sr = r, sg = gr, sb = b;
 
-      if (mode === 'morning') {
+      if (mode === 'predawn') {
+        const horiz = Math.max(0, Math.min(1, (yy - 0.04) / 0.56));
+        const lumSoft = 0.72 + 0.28 * (lum / 255);
+        sr = (42 * (1 - horiz) + 148 * horiz) * lumSoft;
+        sg = (46 * (1 - horiz) + 106 * horiz) * lumSoft;
+        sb = (98 * (1 - horiz) + 154 * horiz) * lumSoft;
+        tr = r * 0.56 + 10;
+        tg = gr * 0.56 + 12;
+        tb = b * 0.76 + 24;
+      } else if (mode === 'dawn') {
+        const horiz = Math.max(0, Math.min(1, (yy - 0.06) / 0.48));
+        const cb = Math.max(0, Math.min(1, (lum - 188) / 67));
+        sr = 122 * (1 - horiz) + 248 * horiz + cb * 14;
+        sg = 152 * (1 - horiz) + 186 * horiz + cb * 22;
+        sb = 212 * (1 - horiz) + 166 * horiz + cb * 14;
+        const hi = Math.max(0, Math.min(1, (lum - 120) / 110));
+        tr = r * (0.94 + 0.10 * hi) + 10 * hi + 4;
+        tg = gr * (0.88 + 0.06 * hi) + 4;
+        tb = b * (0.86 - 0.04 * hi) + 8 * (1 - hi);
+      } else if (mode === 'morning') {
         const horiz = Math.max(0, Math.min(1, (yy - 0.08) / 0.46));
         const lf = 0.72 + 0.28 * (lum / 255);
         sr = (145 * (1 - horiz) + 246 * horiz) * lf;
@@ -2025,7 +2152,17 @@ function buildSceneVariantCanvas(sceneId, baseImg, mode) {
         tr = r * 1.03 + 6;
         tg = gr * 1.01 + 4;
         tb = b * 0.99 + 9;
-      } else if (mode === 'evening') {
+      } else if (mode === 'afternoon') {
+        const horiz = Math.max(0, Math.min(1, (yy - 0.06) / 0.50));
+        const cb = Math.max(0, Math.min(1, (lum - 190) / 65));
+        sr = 148 * (1 - horiz) + 248 * horiz + cb * 10;
+        sg = 178 * (1 - horiz) + 210 * horiz + cb * 14;
+        sb = 224 * (1 - horiz) + 158 * horiz + cb * 6;
+        const hi = Math.max(0, Math.min(1, (lum - 125) / 110));
+        tr = r * (1.02 + 0.06 * hi) + 6 * hi;
+        tg = gr * (0.97 + 0.03 * hi) + 2;
+        tb = b * (0.88 - 0.05 * hi);
+      } else if (mode === 'sunset' || mode === 'evening') {
         const horiz = Math.max(0, Math.min(1, (yy - 0.04) / 0.50));
         const cb = Math.max(0, Math.min(1, (lum - 188) / 67));
         sr = 128 * (1 - horiz) + 242 * horiz + cb * 18;
@@ -2035,6 +2172,15 @@ function buildSceneVariantCanvas(sceneId, baseImg, mode) {
         tr = r * (0.96 + 0.14 * hi) + 13 * hi;
         tg = gr * (0.82 + 0.06 * hi) + 2;
         tb = b * (0.76 - 0.08 * hi) + 8 * (1 - hi);
+      } else if (mode === 'dusk') {
+        const horiz = Math.max(0, Math.min(1, (yy - 0.02) / 0.58));
+        const lumSoft = 0.72 + 0.30 * (lum / 255);
+        sr = (46 * (1 - horiz) + 134 * horiz) * lumSoft;
+        sg = (52 * (1 - horiz) + 92 * horiz) * lumSoft;
+        sb = (114 * (1 - horiz) + 148 * horiz) * lumSoft;
+        tr = r * 0.58 + 10;
+        tg = gr * 0.56 + 11;
+        tb = b * 0.76 + 24;
       } else if (mode === 'night') {
         const horiz = Math.max(0, Math.min(1, yy / 0.62));
         const lumSoft = 0.68 + 0.36 * (lum / 255);
@@ -2120,21 +2266,25 @@ function buildSceneVariantCanvas(sceneId, baseImg, mode) {
   }
   g.putImageData(imgData, 0, 0);
 
-  if (mode === 'night') {
+  if (mode === 'night' || mode === 'dusk' || mode === 'predawn') {
+    const starAlpha = mode === 'night' ? 1.0 : 0.48;
     const stars = [[18,12],[42,8],[68,18],[96,10],[124,16],[156,9],[184,15],[206,11],[30,24],[82,26],[140,22],[170,25],[198,22]];
+    g.save();
+    g.globalAlpha = starAlpha;
     for (const [sx, sy] of stars) {
       if (skySoft[sy * CW + sx] > 0.82) {
         g.fillStyle = (sx % 3 === 0) ? '#fef3c7' : '#e0f2fe';
         g.fillRect(sx, sy, 1, 1);
       }
     }
-    if (skySoft[12 * CW + 190] > 0.85 && skySoft[14 * CW + 192] > 0.85) {
+    if (mode === 'night' && skySoft[12 * CW + 190] > 0.85 && skySoft[14 * CW + 192] > 0.85) {
       g.fillStyle = '#fef9c3';
       g.fillRect(189, 10, 4, 5);
       g.fillRect(188, 11, 6, 3);
       g.fillStyle = '#18264c';
       g.fillRect(191, 10, 3, 4);
     }
+    g.restore();
   }
 
   // Núcleos luminosos pixel-art en cristales de faroles, bombillas y faro
@@ -2166,16 +2316,19 @@ function buildSceneVariantCanvas(sceneId, baseImg, mode) {
   }
   return c;
 }
-function getSceneVariantImage(sceneId, sc) {
+function getSceneVariantByMode(sceneId, mode) {
   const baseImg = images[sceneId];
   if (!baseImg) return null;
-  const mode = getActiveVisualVariant(sc);
   if (mode === 'noon') return baseImg;
   const key = sceneId + '__' + mode;
   if (!sceneVariantCache.has(key)) {
     sceneVariantCache.set(key, buildSceneVariantCanvas(sceneId, baseImg, mode));
   }
   return sceneVariantCache.get(key);
+}
+
+function getSceneVariantImage(sceneId, sc) {
+  return getSceneVariantByMode(sceneId, getActiveVisualVariant(sc));
 }
 
 function draw() {
@@ -2187,9 +2340,23 @@ function draw() {
   ctx.save();
   if (shX || shY) ctx.translate(shX, shY);
 
-  // 1. Fondo nativo 224x128
-  const bg = getSceneVariantImage(game.sceneId, sc);
-  if (bg) ctx.drawImage(bg, 0, 0, CW, CH);
+  // 1. Fondo nativo 224x128 con fundido gradual continuo entre horarios
+  const lightState = getLightingState(game.clock, sc);
+  const bgFrom = getSceneVariantByMode(game.sceneId, lightState.fromMode);
+  if (bgFrom) ctx.drawImage(bgFrom, 0, 0, CW, CH);
+  if (lightState.blend > 0.005 && lightState.toMode !== lightState.fromMode) {
+    const bgTo = getSceneVariantByMode(game.sceneId, lightState.toMode);
+    if (bgTo) {
+      ctx.save();
+      ctx.globalAlpha = lightState.blend;
+      ctx.drawImage(bgTo, 0, 0, CW, CH);
+      ctx.restore();
+    }
+  }
+  if (lightState.isRain && lightState.nightFactor > 0.04) {
+    ctx.fillStyle = `rgba(14, 24, 52, ${(lightState.nightFactor * 0.40).toFixed(3)})`;
+    ctx.fillRect(0, 0, CW, CH);
+  }
 
   // 2. Solo props físicos asentados en el suelo a escala nativa 1:1 (sin mixels)
   if (sc.nodes) {
@@ -2379,10 +2546,9 @@ function draw() {
     else { ctx.fillStyle = '#fef08a'; ctx.fillRect(fx, fy, 2, 2); }
   }
 
-  // 14. Efectos atmosféricos de clima y hora (lluvia diagonal, salpicaduras y luciérnagas nocturnas)
+  // 14. Efectos atmosféricos de clima y hora (lluvia, faroles graduales, faro y luciérnagas)
   if (!sc.interior && !CAVE_SCENES.has(sc.id)) {
-    const mode = getActiveVisualVariant(sc);
-    if (mode === 'rain') {
+    if (lightState.isRain) {
       ctx.strokeStyle = 'rgba(205, 228, 248, 0.58)';
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -2398,10 +2564,11 @@ function draw() {
         ctx.fillRect(sx - 1, sy, 1, 1);
         ctx.fillRect(sx + 1, sy, 1, 1);
       }
-    } else if (mode === 'night' || mode === 'evening') {
+    }
+    if (lightState.lampGain > 0.03) {
       const lights = getSceneNightLights(sc.id, sc);
       if (lights.length > 0) {
-        const liveGain = mode === 'night' ? 1.0 : 0.35;
+        const liveGain = lightState.lampGain;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         for (let k = 0; k < lights.length; k++) {
@@ -2417,21 +2584,21 @@ function draw() {
             ctx.fillStyle = grd;
             ctx.fillRect(Math.round(L.x - haloR), Math.round(L.y - haloR), Math.ceil(haloR * 2), Math.ceil(haloR * 2));
           }
-          // Reflejos cálidos titilantes sobre el agua (puente y muelle)
-          if (mode === 'night' && L.reflectY) {
+          if (liveGain > 0.30 && L.reflectY) {
+            const reflScale = Math.min(1, (liveGain - 0.30) / 0.70);
             for (let rStep = 0; rStep < 4; rStep++) {
               const rx = Math.round(L.x - 1 + Math.sin(game.time * 2.8 + k + rStep * 1.4) * 1.8);
               const ry = Math.round(L.reflectY + rStep * 3);
-              const ra = (0.48 - rStep * 0.10) * flicker;
+              const ra = (0.48 - rStep * 0.10) * flicker * reflScale;
               ctx.fillStyle = `rgba(254, 224, 130, ${ra.toFixed(2)})`;
               ctx.fillRect(rx, ry, Math.max(1, 3 - Math.floor(rStep / 2)), 1);
             }
           }
         }
-        // Haz rotatorio cálido del Faro del Puerto sobre el mar nocturno
-        if (sc.id === 'lighthouse' && mode === 'night') {
+        if (sc.id === 'lighthouse' && liveGain > 0.35) {
+          const beamScale = Math.min(1, (liveGain - 0.35) / 0.65);
           const sweep = 0.5 + 0.5 * Math.sin(game.time * 0.85);
-          const beamAlpha = 0.10 + 0.16 * sweep;
+          const beamAlpha = (0.10 + 0.16 * sweep) * beamScale;
           const bx = 80, by = 18;
           const tx = CW + 12, tyTop = 4 + sweep * 14, tyBot = 46 + sweep * 26;
           const bGrd = ctx.createLinearGradient(bx, by, tx, (tyTop + tyBot) * 0.5);
@@ -2449,14 +2616,14 @@ function draw() {
         }
         ctx.restore();
       }
-      if (mode === 'night') {
-        for (let i = 0; i < 6; i++) {
-          const fx = ((i * 39 + Math.sin(game.time * 0.9 + i * 2.1) * 14) % (CW - 16)) + 8;
-          const fy = (sc.groundY * S - 10) - (i % 3) * 10 + Math.cos(game.time * 1.5 + i) * 4;
-          const pulse = 0.45 + 0.55 * Math.sin(game.time * 4.2 + i * 1.7);
-          ctx.fillStyle = `rgba(254, 240, 138, ${pulse.toFixed(2)})`;
-          ctx.fillRect(Math.round(fx), Math.round(fy), 2, 2);
-        }
+    }
+    if (lightState.fireflyGain > 0.04) {
+      for (let i = 0; i < 6; i++) {
+        const fx = ((i * 39 + Math.sin(game.time * 0.9 + i * 2.1) * 14) % (CW - 16)) + 8;
+        const fy = (sc.groundY * S - 10) - (i % 3) * 10 + Math.cos(game.time * 1.5 + i) * 4;
+        const pulse = (0.45 + 0.55 * Math.sin(game.time * 4.2 + i * 1.7)) * lightState.fireflyGain;
+        ctx.fillStyle = `rgba(254, 240, 138, ${pulse.toFixed(2)})`;
+        ctx.fillRect(Math.round(fx), Math.round(fy), 2, 2);
       }
     }
   }
@@ -2548,7 +2715,12 @@ function updateHUD() {
   const gEl = document.getElementById('hudGold');
   if (gEl) gEl.textContent = `${game.gold}`;
   const cEl = document.getElementById('hudClock');
-  const phMode = game.weather === 'rain' ? 'rain' : getTimePhase(game.clock);
+  const rawPh = getTimePhase(game.clock);
+  const phIconMap = {
+    midnight: 'night', predawn: 'dawn', dawn: 'morning', morning: 'morning',
+    noon: 'noon', afternoon: 'afternoon', sunset: 'evening', dusk: 'dusk', night: 'night'
+  };
+  const phMode = game.weather === 'rain' ? 'rain' : (phIconMap[rawPh] || 'noon');
   const isCompactHud = window.innerWidth < 520;
   if (cEl) cEl.textContent = isCompactHud
     ? `D${game.day} · ${formatClock(game.clock)}`
@@ -2558,9 +2730,12 @@ function updateHUD() {
   if (wIco && wIco.dataset.mode !== phMode) {
     wIco.dataset.mode = phMode;
     const svgs = {
+      dawn: '<svg class="px-ico px-ico-sm" viewBox="0 0 12 12"><rect x="4" y="5" width="4" height="2" fill="#fda4af"/><rect x="1" y="7" width="10" height="2" fill="#a78bfa"/><rect x="2" y="9" width="8" height="1" fill="#4f46e5"/><rect x="2" y="2" width="1" height="1" fill="#e0f2fe"/></svg>',
       morning: '<svg class="px-ico px-ico-sm" viewBox="0 0 12 12"><rect x="4" y="4" width="4" height="3" fill="#fbbf24"/><rect x="3" y="5" width="6" height="2" fill="#f59e0b"/><rect x="1" y="7" width="10" height="2" fill="#f472b6"/><rect x="2" y="9" width="8" height="1" fill="#93c5fd"/></svg>',
       noon: '<svg class="px-ico px-ico-sm" viewBox="0 0 12 12"><rect x="5" y="1" width="2" height="2" fill="#fde047"/><rect x="5" y="9" width="2" height="2" fill="#fde047"/><rect x="1" y="5" width="2" height="2" fill="#fde047"/><rect x="9" y="5" width="2" height="2" fill="#fde047"/><rect x="4" y="4" width="4" height="4" fill="#facc15"/><rect x="5" y="5" width="2" height="2" fill="#fef08a"/></svg>',
+      afternoon: '<svg class="px-ico px-ico-sm" viewBox="0 0 12 12"><rect x="5" y="2" width="2" height="2" fill="#fcd34d"/><rect x="2" y="5" width="2" height="2" fill="#fbbf24"/><rect x="8" y="5" width="2" height="2" fill="#fbbf24"/><rect x="4" y="4" width="4" height="4" fill="#f59e0b"/><rect x="1" y="9" width="10" height="1" fill="#fb923c"/></svg>',
       evening: '<svg class="px-ico px-ico-sm" viewBox="0 0 12 12"><rect x="4" y="4" width="4" height="3" fill="#fb923c"/><rect x="3" y="5" width="6" height="2" fill="#f97316"/><rect x="1" y="7" width="10" height="2" fill="#c084fc"/><rect x="2" y="9" width="8" height="1" fill="#6366f1"/></svg>',
+      dusk: '<svg class="px-ico px-ico-sm" viewBox="0 0 12 12"><rect x="4" y="3" width="4" height="5" fill="#fde68a"/><rect x="6" y="3" width="3" height="4" fill="#312e81"/><rect x="1" y="8" width="10" height="2" fill="#6366f1"/><rect x="2" y="2" width="1" height="1" fill="#fef08a"/></svg>',
       night: '<svg class="px-ico px-ico-sm" viewBox="0 0 12 12"><rect x="4" y="2" width="4" height="8" fill="#fef08a"/><rect x="3" y="3" width="6" height="6" fill="#fef08a"/><rect x="6" y="2" width="4" height="6" fill="#442a18"/><rect x="2" y="2" width="1" height="1" fill="#bae6fd"/><rect x="9" y="9" width="1" height="1" fill="#bae6fd"/></svg>',
       rain: '<svg class="px-ico px-ico-sm" viewBox="0 0 12 12"><rect x="3" y="2" width="6" height="4" fill="#cbd5e1"/><rect x="2" y="3" width="8" height="3" fill="#94a3b8"/><rect x="3" y="7" width="1" height="3" fill="#38bdf8"/><rect x="6" y="8" width="1" height="3" fill="#38bdf8"/><rect x="9" y="7" width="1" height="3" fill="#38bdf8"/></svg>'
     };
