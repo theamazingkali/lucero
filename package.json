@@ -1,12 +1,16 @@
 {
   "name": "lucero",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Servidor multijugador WebSocket para Lucero",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node tests/e2e_production_test.js",
+    "build:manifest": "python3 scripts/build_assets_manifest.py"
   },
   "dependencies": {
-    "ws": "^8.18.0"
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^11.10.0",
+    "ws": "^8.23.2"
   }
 }
