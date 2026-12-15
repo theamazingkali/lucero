@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Alteva — RPG Mediterráneo Multijugador 16-Bit</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#c98b3a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -705,6 +708,10 @@ footer {
       <div class="hero-copy">
         <h1>Un valle mediterráneo en pixel art vivo, listo para explorar en compañía.</h1>
         <p class="lead">Recorre 69 escenarios conectados entre viñedos, ermitas y acantilados, cocina recetas locales, reta a otros viajeros en duelos con apuesta y guarda tu progreso de forma segura en tu cuenta de Alteva.</p>
+        <div style="margin: 12px 0 18px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+          <button type="button" id="btnInstallPwa" class="btn-secondary" style="padding: 9px 16px; border-radius: 8px; font-weight: 600; cursor: pointer;">Descargar App</button>
+          <span id="pwaInstallHint" style="font-size: 12px; opacity: 0.8;"></span>
+        </div>
 
         <div class="hero-stage">
           <img id="heroSceneImg" class="pixelated" alt="Vista del valle de Alteva">

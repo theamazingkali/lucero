@@ -503,3 +503,38 @@
     init();
   }
 })();
+
+// === PWA Registration & Install Button ===
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+let deferredPwaPrompt = null;
+const btnInstallPwa = document.getElementById('btnInstallPwa');
+const pwaInstallHint = document.getElementById('pwaInstallHint');
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPwaPrompt = e;
+  if (btnInstallPwa) btnInstallPwa.textContent = 'Descargar App';
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredPwaPrompt = null;
+  if (btnInstallPwa) btnInstallPwa.textContent = 'App instalada';
+  if (pwaInstallHint) pwaInstallHint.textContent = '';
+});
+
+if (btnInstallPwa) {
+  btnInstallPwa.addEventListener('click', async () => {
+    if (deferredPwaPrompt) {
+      deferredPwaPrompt.prompt();
+      const choice = await deferredPwaPrompt.userChoice.catch(() => null);
+      if (choice && choice.outcome === 'accepted') {
+        btnInstallPwa.textContent = 'Instalando...';
+      }
+      deferredPwaPrompt = null;
+    } else if (pwaInstallHint) {
+      pwaInstallHint.textContent = 'Usa el menú del navegador ("Instalar Alteva" o "Añadir a pantalla de inicio").';
+    }
+  });
+}

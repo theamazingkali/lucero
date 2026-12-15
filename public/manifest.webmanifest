@@ -1,0 +1,19 @@
+{
+  "name": "Alteva",
+  "short_name": "Alteva",
+  "description": "Un valle mediterráneo en pixel art vivo, listo para explorar en compañía.",
+  "start_url": "/play",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#221a14",
+  "theme_color": "#c98b3a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
