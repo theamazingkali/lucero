@@ -2345,6 +2345,20 @@ const net = {
       addChatMessage(msg.username, msg.text, false, z);
       if (msg.id === this.myId) game.selfBubble = { text:msg.text, until:performance.now() + 5500 };
       else { const r = game.remotes.get(msg.id); if (r) r.bubble = { text:msg.text, until:performance.now() + 5500 }; }
+    } else if (msg.type === 'dummy_hit' && msg.sceneId === game.sceneId) {
+      const dm = game.trainingDummies && game.trainingDummies[game.sceneId];
+      if (dm) {
+        dm.dir = msg.dir === -1 ? -1 : 1;
+        dm.recoil = msg.heavy ? 0.56 : 0.42;
+        dm.hits = (dm.comboTimer > 0 ? dm.hits : 0) + 1;
+        dm.comboTimer = 2.4;
+        audio.hitImpact(!!msg.heavy);
+        const yPos = Number.isFinite(msg.y) ? msg.y : (SCENES[game.sceneId]?.groundY || 56);
+        spawnFx(dm.x, yPos - 10, 'straw', msg.heavy ? 8 : 5);
+        spawnFx(dm.x, yPos - 12, 'spark', msg.heavy ? 6 : 4);
+      }
+    } else if (msg.type === 'fx' && msg.sceneId === game.sceneId) {
+      spawnFx(msg.x, msg.y, msg.kind, msg.count || 5);
     } else if (msg.type === 'social_invite') {
       const act = SOCIAL_ACTIONS.find(a => a.id === msg.actionId);
       if (act) {
@@ -3379,6 +3393,9 @@ function update(dt) {
             game.shakeMag = isHeavy ? 2 : 1;
             spawnFx(dm.x, p.y - 10, 'straw', isHeavy ? 8 : 5);
             spawnFx(dm.x, p.y - 12, 'spark', isHeavy ? 6 : 4);
+            if (net.connected) {
+              net.send({ type: 'dummy_hit', sceneId: game.sceneId, dir: dm.dir, heavy: !!isHeavy, y: p.y });
+            }
             if (dm.hits >= 3 && dm.hits % 3 === 0 && !dm.counterTimer) {
               dm.counterTimer = 0.50;
             }
@@ -5523,9 +5540,11 @@ function triggerEmote(idxOrId) {
   else if (em.sound === 'think'){ audio.tone(350, 0.10, 'triangle', 0.025, 0, 390); audio.tone(523.25, 0.14, 'sine', 0.028, 0.45, 587.33); }
   if (em.fx) {
     spawnFx(game.player.x, game.player.y - 12, em.fx, 5);
+    if (net.connected) net.send({ type: 'fx', sceneId: game.sceneId, x: game.player.x, y: game.player.y - 12, kind: em.fx, count: 5 });
     setTimeout(() => {
       if (game.player.action === em.id && game.player.actionTimer > 0.4) {
         spawnFx(game.player.x, game.player.y - 12, em.fx, 4);
+        if (net.connected) net.send({ type: 'fx', sceneId: game.sceneId, x: game.player.x, y: game.player.y - 12, kind: em.fx, count: 4 });
       }
     }, Math.round(em.dur * 520));
   }

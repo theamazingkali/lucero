@@ -201,6 +201,33 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (msg.type === 'dummy_hit') {
+      broadcast({
+        type: 'dummy_hit',
+        fromId: me.id,
+        sceneId: me.sceneId,
+        dir: msg.dir === -1 ? -1 : 1,
+        heavy: Boolean(msg.heavy),
+        y: Number.isFinite(msg.y) ? Math.max(0, Math.min(64, msg.y)) : me.y
+      }, me.id);
+      return;
+    }
+
+    if (msg.type === 'fx') {
+      const kind = sanitizeText(msg.kind, 16);
+      if (!kind) return;
+      broadcast({
+        type: 'fx',
+        fromId: me.id,
+        sceneId: me.sceneId,
+        x: Number.isFinite(msg.x) ? Math.max(0, Math.min(112, msg.x)) : me.x,
+        y: Number.isFinite(msg.y) ? Math.max(0, Math.min(64, msg.y)) : me.y,
+        kind,
+        count: Number.isInteger(msg.count) ? Math.max(1, Math.min(12, msg.count)) : 5
+      }, me.id);
+      return;
+    }
+
     if (msg.type === 'chat') {
       const now = Date.now();
       if (now - me.lastChat < 450) return;
