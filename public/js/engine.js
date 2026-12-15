@@ -1979,9 +1979,9 @@ const SCENE_NIGHT_LIGHTS = {
     { x: 78,  y: 71, r: 58, i: 0.94, kind: 'lamp', reflectY: 98 },
   ],
   pass_hermitage: [
-    { x: 100, y: 81, r: 48, i: 0.94, kind: 'lamp' },
-    { x: 126, y: 81, r: 48, i: 0.94, kind: 'lamp' },
-    { x: 113, y: 64, r: 24, i: 0.60, kind: 'window', w: 8, h: 8 },
+    { x: 98, y: 75, r: 50, i: 0.94, kind: 'lamp' },
+    { x: 131, y: 75, r: 50, i: 0.94, kind: 'lamp' },
+    { x: 114, y: 53, r: 26, i: 0.62, kind: 'window', w: 8, h: 8 },
   ],
   pass_skybridge: [
     { x: 41,  y: 63, r: 62, i: 1.00, kind: 'lamp' },
