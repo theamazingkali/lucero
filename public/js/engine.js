@@ -4017,7 +4017,7 @@ function triggerCombatMove(kind) {
 // === INPUT BINDINGS (KEYBOARD + TOUCH + HUD BUTTONS) ===
 window.addEventListener('keydown', (e) => {
   if (!game.entered) return;
-  const k = e.key.toLowerCase();
+  const k = (e.key || '').toLowerCase();
   if (game.chatOpen) { if (k === 'escape') { e.preventDefault(); closeChat(); } return; }
   if (game.cookOpen) {
     if (k === 'escape') { e.preventDefault(); closeCookingModal(); }
@@ -4121,7 +4121,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
-  const k = e.key.toLowerCase();
+  const k = (e.key || '').toLowerCase();
   if (game.cookOpen && (k === ' ' || k === 'e' || k === 'enter')) handleCookActionUp();
   if (k === 'shift') game.keys.sprint = false;
   if (k === 'f' || k === 'h') {
