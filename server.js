@@ -40,7 +40,8 @@ function publicPlayer(p) {
     id: p.id, username: p.username, character: p.character,
     sceneId: p.sceneId, x: p.x, y: p.y, facing: p.facing,
     viewMode: p.viewMode, moving: p.moving, onGround: p.onGround,
-    walkFrame: p.walkFrame, action: p.action || ''
+    walkFrame: p.walkFrame, sprinting: !!p.sprinting, action: p.action || '',
+    outfit: p.outfit || 'default', hat: p.hat || '', acc: p.acc || ''
   };
 }
 
@@ -138,7 +139,8 @@ wss.on('connection', (ws) => {
         sceneId: sanitizeText(msg.sceneId, 48) || 'town',
         x: Number.isFinite(msg.x) ? Math.max(0, Math.min(112, msg.x)) : 44,
         y: Number.isFinite(msg.y) ? Math.max(0, Math.min(64, msg.y)) : 59,
-        facing: 1, viewMode: 'side', moving: false, onGround: true, walkFrame: 0, action: '', lastChat: 0
+        facing: 1, viewMode: 'side', moving: false, onGround: true, walkFrame: 0, sprinting: false, action: '',
+        outfit: sanitizeText(msg.outfit, 24) || 'default', hat: sanitizeText(msg.hat, 24) || '', acc: sanitizeText(msg.acc, 24) || '', lastChat: 0
       };
       players.set(id, me);
       sendJSON(ws, { type: 'welcome', id, players: Array.from(players.values()).map(publicPlayer) });
@@ -157,8 +159,12 @@ wss.on('connection', (ws) => {
       me.viewMode = ['side', 'front', 'back', 'interact'].includes(msg.viewMode) ? msg.viewMode : 'side';
       me.moving = Boolean(msg.moving);
       me.onGround = Boolean(msg.onGround);
-      me.walkFrame = Number.isInteger(msg.walkFrame) ? Math.max(0, Math.min(3, msg.walkFrame)) : 0;
+      me.walkFrame = Number.isInteger(msg.walkFrame) ? Math.max(0, Math.min(7, msg.walkFrame)) : 0;
+      me.sprinting = Boolean(msg.sprinting);
       me.action = sanitizeText(msg.action, 24);
+      if (typeof msg.outfit === 'string') me.outfit = sanitizeText(msg.outfit, 24) || 'default';
+      if (typeof msg.hat === 'string') me.hat = sanitizeText(msg.hat, 24);
+      if (typeof msg.acc === 'string') me.acc = sanitizeText(msg.acc, 24);
       broadcast({ type: 'player_state', ...publicPlayer(me) }, me.id);
       return;
     }
