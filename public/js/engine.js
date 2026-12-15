@@ -2265,27 +2265,6 @@ function buildSceneVariantCanvas(sceneId, baseImg, mode) {
   }
   g.putImageData(imgData, 0, 0);
 
-  if (mode === 'night' || mode === 'dusk' || mode === 'predawn') {
-    const starAlpha = mode === 'night' ? 1.0 : 0.48;
-    const stars = [[18,12],[42,8],[68,18],[96,10],[124,16],[156,9],[184,15],[206,11],[30,24],[82,26],[140,22],[170,25],[198,22]];
-    g.save();
-    g.globalAlpha = starAlpha;
-    for (const [sx, sy] of stars) {
-      if (skySoft[sy * CW + sx] > 0.82) {
-        g.fillStyle = (sx % 3 === 0) ? '#fef3c7' : '#e0f2fe';
-        g.fillRect(sx, sy, 1, 1);
-      }
-    }
-    if (mode === 'night' && skySoft[12 * CW + 190] > 0.85 && skySoft[14 * CW + 192] > 0.85) {
-      g.fillStyle = '#fef9c3';
-      g.fillRect(189, 10, 4, 5);
-      g.fillRect(188, 11, 6, 3);
-      g.fillStyle = '#18264c';
-      g.fillRect(191, 10, 3, 4);
-    }
-    g.restore();
-  }
-
   // Núcleos luminosos pixel-art en cristales de faroles, bombillas y faro
   if (lightGain > 0 && lights.length > 0) {
     for (const L of lights) {
