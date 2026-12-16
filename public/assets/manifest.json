@@ -1112,9 +1112,9 @@
       "bytes": 10053
     },
     "ancient_hollow": {
-      "url": "/assets/scenes/ancient_hollow.cafadd25.png",
+      "url": "/assets/scenes/ancient_hollow.ddd695b1.png",
       "category": "scenes",
-      "bytes": 46405
+      "bytes": 48706
     },
     "arch_bell_square": {
       "url": "/assets/scenes/arch_bell_square.4c5009fe.png?v=4",
@@ -1201,9 +1201,9 @@
       "bytes": 17909
     },
     "canopy_bridge": {
-      "url": "/assets/scenes/canopy_bridge.81c1462f.png",
+      "url": "/assets/scenes/canopy_bridge.19139e1d.png",
       "category": "scenes",
-      "bytes": 52547
+      "bytes": 52573
     },
     "city_canal": {
       "url": "/assets/scenes/city_canal.c179adcf.png?v=4",
@@ -1320,24 +1320,24 @@
       "bytes": 17299
     },
     "deep_forest": {
-      "url": "/assets/scenes/deep_forest.2cdf2c76.png",
+      "url": "/assets/scenes/deep_forest.b2770b20.png",
       "category": "scenes",
-      "bytes": 53319
+      "bytes": 55445
     },
     "forest": {
-      "url": "/assets/scenes/forest.a123f7ff.png",
+      "url": "/assets/scenes/forest.2d85d149.png",
       "category": "scenes",
-      "bytes": 55044
+      "bytes": 56629
     },
     "forest_glade": {
-      "url": "/assets/scenes/forest_glade.42378e64.png",
+      "url": "/assets/scenes/forest_glade.bbb62a50.png",
       "category": "scenes",
-      "bytes": 37696
+      "bytes": 37385
     },
     "forest_glade_night": {
-      "url": "/assets/scenes/forest_glade_night.c9528b0a.png",
+      "url": "/assets/scenes/forest_glade_night.51801860.png",
       "category": "scenes",
-      "bytes": 36472
+      "bytes": 36925
     },
     "harbor_pier": {
       "url": "/assets/scenes/harbor_pier.e2d839b5.png?v=4",
@@ -1484,9 +1484,9 @@
       "bytes": 19605
     },
     "moss_shrine": {
-      "url": "/assets/scenes/moss_shrine.5d626ac7.png",
+      "url": "/assets/scenes/moss_shrine.82110b4c.png",
       "category": "scenes",
-      "bytes": 52210
+      "bytes": 54423
     },
     "observatory": {
       "url": "/assets/scenes/observatory.640ed280.png?v=4",
@@ -1663,9 +1663,9 @@
       "bytes": 45211
     },
     "waterfall": {
-      "url": "/assets/scenes/waterfall.92bc0782.png",
+      "url": "/assets/scenes/waterfall.17ea8c70.png",
       "category": "scenes",
-      "bytes": 52940
+      "bytes": 53162
     },
     "waterfall_cavern": {
       "url": "/assets/scenes/waterfall_cavern.b61ea294.png?v=4",
@@ -1864,9 +1864,9 @@
       "bytes": 73172
     },
     "canopy_bridge_night": {
-      "url": "/assets/scenes/canopy_bridge_night.3a8d9639.png",
+      "url": "/assets/scenes/canopy_bridge_night.1c95dc63.png",
       "category": "scenes",
-      "bytes": 54315
+      "bytes": 54876
     },
     "alpine_lake_night": {
       "url": "/assets/scenes/alpine_lake_night.fbe116dd.png",
@@ -1879,9 +1879,9 @@
       "bytes": 30979
     },
     "moss_shrine_night": {
-      "url": "/assets/scenes/moss_shrine_night.75ab46a4.png",
+      "url": "/assets/scenes/moss_shrine_night.d16ac26f.png",
       "category": "scenes",
-      "bytes": 50627
+      "bytes": 51405
     },
     "observatory_night": {
       "url": "/assets/scenes/observatory_night.317a7ebf.png",
@@ -1889,19 +1889,19 @@
       "bytes": 34468
     },
     "ancient_hollow_night": {
-      "url": "/assets/scenes/ancient_hollow_night.0160bead.png",
+      "url": "/assets/scenes/ancient_hollow_night.8063dfad.png",
       "category": "scenes",
-      "bytes": 44313
+      "bytes": 45757
     },
     "deep_forest_night": {
-      "url": "/assets/scenes/deep_forest_night.39b4fa6b.png",
+      "url": "/assets/scenes/deep_forest_night.5a931f3d.png",
       "category": "scenes",
-      "bytes": 50653
+      "bytes": 51359
     },
     "forest_night": {
-      "url": "/assets/scenes/forest_night.77403fbb.png",
+      "url": "/assets/scenes/forest_night.b1b42504.png",
       "category": "scenes",
-      "bytes": 51487
+      "bytes": 52697
     },
     "dojo_orthodox_ext_night": {
       "url": "/assets/scenes/dojo_orthodox_ext_night.7d039642.png",
@@ -1909,9 +1909,9 @@
       "bytes": 32721
     },
     "waterfall_night": {
-      "url": "/assets/scenes/waterfall_night.4c4157ab.png",
+      "url": "/assets/scenes/waterfall_night.1fcb78c7.png",
       "category": "scenes",
-      "bytes": 51622
+      "bytes": 52076
     },
     "waterfall_cavern_night": {
       "url": "/assets/scenes/waterfall_cavern_night.3d795c44.png",
