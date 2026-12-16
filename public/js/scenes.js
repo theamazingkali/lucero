@@ -400,6 +400,7 @@ const SCENES = {
   },
   harbor_pier: {
     id:'harbor_pier', name:'Muelle de Pescadores', biome:'river', groundY:54, left:null, minX:8, right:'sea_cove', ambient:'water',
+    mooredBoats:[ {x:0,y:32,w:30,pierY:94,phase:0}, {x:31,y:8,w:66,pierY:95,phase:1.4}, {x:135,y:16,w:56,pierY:95,phase:2.8}, {x:192,y:38,w:32,pierY:94,phase:4.1} ],
     waterRegions:[{x:0,y:66,w:224,h:28},{x:0,y:114,w:224,h:14}],
     portal:{ x:14, target:'lighthouse', spawnX:58, label:'Volver en Barca al Faro' },
     nodes:[ { kind:'fish', x:48, waterX:62, waterY:46, pool:['sardine','seabass','crab','squid','moonfish'], label:'Pescar en el Muelle' } ],
