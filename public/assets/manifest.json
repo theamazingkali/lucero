@@ -1321,10 +1321,9 @@
       "bytes": 17299
     },
     "deep_forest": {
-      "url": "/assets/scenes/deep_forest.ab72a1f2.png?v=4",
+      "url": "/assets/scenes/deep_forest.c7d63867.png",
       "category": "scenes",
-      "hash": "ab72a1f2",
-      "bytes": 16411
+      "bytes": 54935
     },
     "forest": {
       "url": "/assets/scenes/forest.b5f04bbb.png",
@@ -1899,9 +1898,9 @@
       "bytes": 49117
     },
     "deep_forest_night": {
-      "url": "/assets/scenes/deep_forest_night.50c14d66.png",
+      "url": "/assets/scenes/deep_forest_night.9769c3b2.png",
       "category": "scenes",
-      "bytes": 47246
+      "bytes": 51905
     },
     "forest_night": {
       "url": "/assets/scenes/forest_night.a77da65e.png",
