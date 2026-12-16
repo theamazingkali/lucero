@@ -357,6 +357,7 @@ const SCENES = {
   },
   bridge: {
     id:'bridge', name:'Puente del Río', biome:'river', groundY:55, left:'market', right:'countryside', ambient:'water',
+    waterRegions:[{x:0,y:74,w:118,h:18}],
     doors:[ { x:88, target:'interior_fishmarket', spawnX:98, label:'Entrar: Lonja de Braulio' } ],
     nodes:[ { kind:'fish', x:34, waterX:48, waterY:41, pool:['sardine','trout','old_boot'], label:'Pescar en el Río' }, { kind:'bug', x:24, pool:['dragonfly','blue_bfly'], label:'Atrapar Libélulas' } ],
     spots:[]
@@ -371,6 +372,7 @@ const SCENES = {
   },
   forest: {
     id:'forest', name:'Arroyo del Bosque', biome:'forest', groundY:54, left:'countryside', right:'ruins', ambient:'leaves',
+    waterRegions:[{x:76,y:80,w:56,h:16}],
     portal:{ x:24, target:'deep_forest', spawnX:16, label:'Bosque Profundo ↑' },
     nodes:[ { kind:'forage', x:44, pool:['mushroom','berries','herbs','firewood'], label:'Recolectar Bosque' }, { kind:'fish', x:42, waterX:56, waterY:59, pool:['trout','sardine'], label:'Pescar en el Arroyo' } ],
     spots:[]
@@ -384,11 +386,13 @@ const SCENES = {
   },
   coast: {
     id:'coast', name:'Costa del Acantilado', biome:'coast', groundY:58, left:'ruins', right:'lighthouse', ambient:'water',
+    waterRegions:[{x:64,y:68,w:160,h:20}],
     nodes:[ { kind:'fish', x:68, waterX:84, waterY:38, pool:['sardine','seabass','crab','bottle_note'], label:'Pescar desde la Costa' }, { kind:'mine', x:26, pool:['crystal_salt','stone','ammonite'], label:'Rocas Salinas' } ],
     spots:[ { x:50, label:'Barandal', title:'Brisa Marina', text:'El camino costero desciende suavemente hacia el faro del puerto.' } ]
   },
   lighthouse: {
     id:'lighthouse', name:'Faro del Puerto', biome:'coast', groundY:51, left:'coast', right:null, maxX:88, ambient:'water',
+    waterRegions:[{x:118,y:66,w:106,h:32},{x:0,y:120,w:186,h:8}],
     relic:{ id:'r_light', x:78, y:47, title:'Lente del Faro', text:'Un pequeño prisma de cristal marino dejado junto al muro del muelle.' },
     doors:[ { x:40, target:'interior_lighthouse', spawnX:22, label:'Entrar: Mirador del Faro' } ],
     portal:{ x:88, target:'harbor_pier', spawnX:14, label:'Zarpar al Muelle en Barca' },
@@ -396,12 +400,14 @@ const SCENES = {
   },
   harbor_pier: {
     id:'harbor_pier', name:'Muelle de Pescadores', biome:'river', groundY:54, left:null, minX:8, right:'sea_cove', ambient:'water',
+    waterRegions:[{x:0,y:66,w:224,h:28},{x:0,y:114,w:224,h:14}],
     portal:{ x:14, target:'lighthouse', spawnX:58, label:'Volver en Barca al Faro' },
     nodes:[ { kind:'fish', x:48, waterX:62, waterY:46, pool:['sardine','seabass','crab','squid','moonfish'], label:'Pescar en el Muelle' } ],
     spots:[ { x:34, label:'Barcas', title:'Barcas Amarradas', text:'Las barcas unen el muelle con el Faro del Puerto. Hacia el este sigue la cala de los acantilados.' } ]
   },
   sea_cove: {
     id:'sea_cove', name:'Cala de los Acantilados', biome:'coast', groundY:60, left:'harbor_pier', right:'tidal_causeway', ambient:'water',
+    waterRegions:[{x:0,y:62,w:152,h:28}],
     relic:{ id:'r_cove', x:74, y:52, title:'Caracola de Nácar', text:'Una caracola nacarada depositada por la marea junto al arco de roca caliza.' },
     doors:[ { x:90, target:'sea_grotto', spawnX:20, label:'Entrar al Arco Marino: Gruta de la Marea ↑' } ],
     nodes:[ { kind:'fish', x:36, waterX:50, waterY:47, pool:['seabass','crab','squid','moonfish','bottle_note'], label:'Pescar en la Cala' }, { kind:'mine', x:22, pool:['crystal_salt','ammonite'], label:'Buscar Fósiles' } ],
@@ -409,12 +415,14 @@ const SCENES = {
   },
   tidal_causeway: {
     id:'tidal_causeway', name:'Calzada de la Marea', biome:'coast', groundY:48, left:'sea_cove', right:'islet_tower', ambient:'water',
+    waterRegions:[{x:0,y:60,w:224,h:24}],
     relic:{ id:'r_glass', x:56, y:44, title:'Vidrio Marino', text:'Un fragmento de cristal turquesa pulido durante años por las olas suaves.' },
     nodes:[ { kind:'fish', x:34, waterX:48, waterY:41, pool:['moonfish','squid','king_faro','bottle_note'], label:'Pescar desde la Calzada' } ],
     spots:[]
   },
   islet_tower: {
     id:'islet_tower', name:'Torreón del Islote', biome:'coast', groundY:59, left:'tidal_causeway', right:null, maxX:102, ambient:'water',
+    waterRegions:[{x:0,y:62,w:180,h:24}],
     relic:{ id:'r_map', x:72, y:51, title:'Carta Náutica Antigua', text:'Un pequeño pergamino enrollado dentro de un tubo de latón al pie del torreón.' },
     doors:[ { x:96, target:'interior_islet_tower', spawnX:16, label:'Entrar: Cámara del Torreón' } ],
     nodes:[ { kind:'fish', x:46, waterX:28, waterY:39, pool:['moonfish','gold_carp','king_faro','bottle_note'], label:'Pescar en el Islote' } ],
@@ -442,6 +450,7 @@ const SCENES = {
   },
   alpine_lake: {
     id:'alpine_lake', name:'Laguna de la Sierra', biome:'river', groundY:60, left:'stone_pass', right:'observatory', ambient:'water',
+    waterRegions:[{x:0,y:68,w:224,h:28}],
     relic:{ id:'r_crystal', x:68, y:52, title:'Cuarzo de la Laguna', text:'Un cristal transparente hallado junto a la orilla fría.' },
     nodes:[ { kind:'fish', x:38, waterX:56, waterY:50, pool:['trout','gold_carp','moonfish'], label:'Pescar en la Laguna' } ],
     spots:[]
@@ -469,6 +478,7 @@ const SCENES = {
   },
   pass_hotspring: {
     id:'pass_hotspring', name:'Termas de la Sierra', biome:'river', groundY:58, left:'pass_gorge', right:'pass_hermitage', ambient:'water',
+    waterRegions:[{x:62,y:84,w:96,h:18}],
     relic:{ id:'r_thermal', x:72, y:50, title:'Ágata Termal', text:'Una piedra mineral tibia y pulida recogida junto al vapor de las termas altas.' },
     nodes:[
       { kind:'bench', x:12, label:'Descansar junto a las Termas' },
@@ -511,6 +521,7 @@ const SCENES = {
   },
   waterfall: {
     id:'waterfall', name:'Cascada Oculta', biome:'river', groundY:58, left:'deep_forest', right:'moss_shrine', ambient:'water',
+    waterRegions:[{x:66,y:82,w:72,h:18}],
     relic:{ id:'r_water', x:68, y:50, title:'Guijarro Azul', text:'Una piedra pulida por la cascada que refleja el cielo como un espejo.' },
     doors:[ { x:54, target:'waterfall_cavern', spawnX:24, label:'Pasar tras la Cascada: Cueva Cristalina ↑' } ],
     nodes:[ { kind:'fish', x:34, waterX:52, waterY:50, pool:['trout','gold_carp'], label:'Pescar en la Poza' }, { kind:'bug', x:78, pool:['dragonfly','firefly'], label:'Atrapar Libélulas' } ],
@@ -564,6 +575,7 @@ const SCENES = {
   },
   arch_sea_balcony: {
     id:'arch_sea_balcony', name:'Mirador Secreto del Arco', biome:'coast', groundY:57, left:'arch_bell_square', right:null, maxX:102, ambient:'water',
+    waterRegions:[{x:34,y:64,w:190,h:20}],
     relic:{ id:'r_arch_key', x:26, y:50, title:'Llave Antigua del Arco', text:'Una llave de hierro forjado hallada al pie del mirador colgado sobre el mar.' },
     nodes:[ { kind:'bench', x:84, label:'Sentarse a Mirar el Mar' } ],
     spots:[ { x:84, label:'Banco', title:'Balcón sobre el Mar', text:'El rincón más tranquilo del casco viejo: desde aquí el océano parece infinito.' } ]
@@ -680,6 +692,7 @@ const SCENES = {
   // === PROFUNDIDADES DE LA CIUDAD / CASCO ANTIGUO (6 ZONAS DESDE CALLEJÓN DE LAS ESPECIAS ↑) ===
   city_canal: {
     id:'city_canal', name:'Ribera de los Canales', biome:'river', groundY:59, left:null, right:'city_plaza_theater', ambient:'water',
+    waterRegions:[{x:0,y:90,w:200,h:16}],
     boats:[ { x:32, y:51 } ],
     portal:{ x:16, target:'market_bazaar_lane', spawnX:64, label:'Volver al Callejón de las Especias ↓' },
     nodes:[
@@ -744,6 +757,7 @@ const SCENES = {
   },
   city_cistern: {
     id:'city_cistern', name:'Cisterna Antigua', biome:'river', groundY:59, minX:10, maxX:102, left:null, right:null, ambient:'water',
+    waterRegions:[{x:26,y:94,w:198,h:22}],
     doors:[ { x:14, target:'city_craftsmen', spawnX:14, label:'Subir Escalera: Calle de los Gremios ↑' } ],
     relic:{ id:'r_roman_coin', x:72, y:51, title:'Dracma del Acueducto', text:'Una moneda de plata antigua hallada entre las columnas sumergidas de la cisterna.' },
     nodes:[
@@ -767,6 +781,7 @@ const SCENES = {
   },
   sea_grotto: {
     id:'sea_grotto', name:'Gruta de la Marea', biome:'coast', groundY:58, minX:12, maxX:100, left:null, right:null, ambient:'motes',
+    waterRegions:[{x:0,y:74,w:186,h:24}],
     doors:[ { x:16, target:'sea_cove', spawnX:90, label:'Salir por el Arco: Cala de los Acantilados ↓' } ],
     relic:{ id:'r_pearl', x:76, y:50, title:'Perla de la Gruta', text:'Una perla iridiscente escondida entre los cofres náufragos de la gruta marina.' },
     nodes:[ { kind:'fish', x:64, waterX:46, waterY:51, pool:['moonfish','squid','king_faro','bottle_note'], label:'Pescar en la Poza Luminosa' }, { kind:'mine', x:90, pool:['quartz','crystal_salt','ammonite'], label:'Cristales de la Gruta' } ],
@@ -786,6 +801,7 @@ const SCENES = {
   },
   waterfall_cavern: {
     id:'waterfall_cavern', name:'Cueva tras la Cascada', biome:'forest', groundY:57, minX:12, maxX:102, left:null, right:null, ambient:'motes',
+    waterRegions:[{x:24,y:94,w:150,h:20}],
     doors:[ { x:20, target:'waterfall', spawnX:54, label:'Salir tras el Agua: Cascada Oculta ↓' } ],
     nodes:[ { kind:'fish', x:48, waterX:64, waterY:48, pool:['gold_carp','trout','moonfish'], label:'Pescar en el Manantial' }, { kind:'mine', x:92, pool:['quartz','iron_ore','ammonite'], label:'Cristales Ámbar' } ],
     spots:[]
