@@ -2558,20 +2558,6 @@ function draw() {
     ctx.restore();
   }
 
-  // 1b3. Barcos amarrados con balanceo sutil (harbor_pier, solo los sprites de barco)
-  if (sc && sc.mooredBoats) {
-    for (const mb of sc.mooredBoats) {
-      const bImg = images[mb.key];
-      if (!bImg) continue;
-      const dy = (Math.sin(game.time * 2.1 + (mb.phase || 0)) > 0.15) ? 1 : 0;
-      const bw = bImg.naturalWidth || bImg.width;
-      const bh = Math.min(bImg.naturalHeight || bImg.height, mb.pierY - (mb.y + dy));
-      if (bh > 2) {
-        drawLitCell(ctx, bImg, 0, 0, mb.x, mb.y + dy, false, bw, bh);
-      }
-    }
-  }
-
   // 1c. Barcas animadas flotando en el agua
   if (sc && sc.boats && images.prop_boat_float) {
     for (let i = 0; i < sc.boats.length; i++) {

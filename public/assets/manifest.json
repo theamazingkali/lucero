@@ -1340,10 +1340,10 @@
       "bytes": 36925
     },
     "harbor_pier": {
-      "url": "/assets/scenes/harbor_pier.771ef69f.png?v=4",
+      "url": "/assets/scenes/harbor_pier.e2d839b5.png?v=4",
       "category": "scenes",
-      "hash": "771ef69f",
-      "bytes": 8352
+      "hash": "e2d839b5",
+      "bytes": 10762
     },
     "hollow_heart": {
       "url": "/assets/scenes/hollow_heart.4de07511.png?v=4",
@@ -1875,10 +1875,9 @@
       "bytes": 27013
     },
     "harbor_pier_night": {
-      "url": "/assets/scenes/harbor_pier_night.70e5ad47.png?v=4",
+      "url": "/assets/scenes/harbor_pier_night.731332b4.png",
       "category": "scenes",
-      "hash": "70e5ad47",
-      "bytes": 9361
+      "bytes": 30979
     },
     "moss_shrine_night": {
       "url": "/assets/scenes/moss_shrine_night.d16ac26f.png",
@@ -1958,30 +1957,6 @@
       "category": "world",
       "hash": "87888d0f",
       "bytes": 361
-    },
-    "prop_harbor_boat_l": {
-      "url": "/assets/world/prop_harbor_boat_l.73142c12.png?v=4",
-      "category": "world",
-      "hash": "73142c12",
-      "bytes": 4650
-    },
-    "prop_harbor_boat_r": {
-      "url": "/assets/world/prop_harbor_boat_r.85669dd4.png?v=4",
-      "category": "world",
-      "hash": "85669dd4",
-      "bytes": 2837
-    },
-    "prop_harbor_boat_fl": {
-      "url": "/assets/world/prop_harbor_boat_fl.dca2ab84.png?v=4",
-      "category": "world",
-      "hash": "dca2ab84",
-      "bytes": 1239
-    },
-    "prop_harbor_boat_fr": {
-      "url": "/assets/world/prop_harbor_boat_fr.e1b8a668.png?v=4",
-      "category": "world",
-      "hash": "e1b8a668",
-      "bytes": 560
     }
   },
   "scenes": [
