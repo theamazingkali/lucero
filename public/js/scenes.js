@@ -522,7 +522,7 @@ const SCENES = {
     spots:[ { x:24, label:'Monolito', title:'Estela del Bosque', text:'Una piedra tallada hace siglos descansa bajo un rayo de sol tibio.' } ]
   },
   canopy_bridge: {
-    id:'canopy_bridge', name:'Puente Colgante', biome:'river', groundY:55, left:'moss_shrine', right:'ancient_hollow', ambient:'leaves',
+    id:'canopy_bridge', name:'Puente Colgante', biome:'river', groundY:52, left:'moss_shrine', right:'ancient_hollow', ambient:'leaves',
     relic:{ id:'r_bridge', x:58, y:48, title:'Pluma de Halcón', text:'Una pluma ligera posada entre las cuerdas gastadas del puente.' },
     spots:[ { x:30, label:'Barranco', title:'Mirador de las Copas', text:'El viento mueve las tablas suspendidas hacia el corazón del bosque.' } ]
   },
