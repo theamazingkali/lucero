@@ -1202,10 +1202,9 @@
       "bytes": 17909
     },
     "canopy_bridge": {
-      "url": "/assets/scenes/canopy_bridge.963621fe.png?v=4",
+      "url": "/assets/scenes/canopy_bridge.657682bc.png",
       "category": "scenes",
-      "hash": "963621fe",
-      "bytes": 15042
+      "bytes": 42634
     },
     "city_canal": {
       "url": "/assets/scenes/city_canal.c179adcf.png?v=4",
@@ -1870,6 +1869,51 @@
       "url": "/assets/scenes/dojo_orthodox.6ad8bde4.png",
       "category": "scenes",
       "bytes": 73172
+    },
+    "canopy_bridge_night": {
+      "url": "/assets/scenes/canopy_bridge_night.3bcc081d.png",
+      "category": "scenes",
+      "bytes": 42698
+    },
+    "alpine_lake_night": {
+      "url": "/assets/scenes/alpine_lake_night.fbe116dd.png",
+      "category": "scenes",
+      "bytes": 27013
+    },
+    "harbor_pier_night": {
+      "url": "/assets/scenes/harbor_pier_night.731332b4.png",
+      "category": "scenes",
+      "bytes": 30979
+    },
+    "moss_shrine_night": {
+      "url": "/assets/scenes/moss_shrine_night.9cfa6eaf.png",
+      "category": "scenes",
+      "bytes": 36538
+    },
+    "observatory_night": {
+      "url": "/assets/scenes/observatory_night.317a7ebf.png",
+      "category": "scenes",
+      "bytes": 34468
+    },
+    "ancient_hollow_night": {
+      "url": "/assets/scenes/ancient_hollow_night.86f44cac.png",
+      "category": "scenes",
+      "bytes": 49117
+    },
+    "deep_forest_night": {
+      "url": "/assets/scenes/deep_forest_night.50c14d66.png",
+      "category": "scenes",
+      "bytes": 47246
+    },
+    "forest_night": {
+      "url": "/assets/scenes/forest_night.c7862cb0.png",
+      "category": "scenes",
+      "bytes": 43825
+    },
+    "dojo_orthodox_ext_night": {
+      "url": "/assets/scenes/dojo_orthodox_ext_night.7d039642.png",
+      "category": "scenes",
+      "bytes": 32721
     }
   },
   "scenes": [
