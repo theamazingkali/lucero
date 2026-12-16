@@ -1330,16 +1330,14 @@
       "bytes": 55044
     },
     "forest_glade": {
-      "url": "/assets/scenes/forest_glade.5d634a82.png?v=4",
+      "url": "/assets/scenes/forest_glade.42378e64.png",
       "category": "scenes",
-      "hash": "5d634a82",
-      "bytes": 14327
+      "bytes": 37696
     },
     "forest_glade_night": {
-      "url": "/assets/scenes/forest_glade_night.df80e8a2.png?v=4",
+      "url": "/assets/scenes/forest_glade_night.c9528b0a.png",
       "category": "scenes",
-      "hash": "df80e8a2",
-      "bytes": 50928
+      "bytes": 36472
     },
     "harbor_pier": {
       "url": "/assets/scenes/harbor_pier.e2d839b5.png?v=4",
