@@ -1112,10 +1112,9 @@
       "bytes": 10053
     },
     "ancient_hollow": {
-      "url": "/assets/scenes/ancient_hollow.d30f3acf.png?v=4",
+      "url": "/assets/scenes/ancient_hollow.cafadd25.png",
       "category": "scenes",
-      "hash": "d30f3acf",
-      "bytes": 16393
+      "bytes": 46405
     },
     "arch_bell_square": {
       "url": "/assets/scenes/arch_bell_square.4c5009fe.png?v=4",
@@ -1331,16 +1330,14 @@
       "bytes": 55044
     },
     "forest_glade": {
-      "url": "/assets/scenes/forest_glade.5d634a82.png?v=4",
+      "url": "/assets/scenes/forest_glade.42378e64.png",
       "category": "scenes",
-      "hash": "5d634a82",
-      "bytes": 14327
+      "bytes": 37696
     },
     "forest_glade_night": {
-      "url": "/assets/scenes/forest_glade_night.df80e8a2.png?v=4",
+      "url": "/assets/scenes/forest_glade_night.c9528b0a.png",
       "category": "scenes",
-      "hash": "df80e8a2",
-      "bytes": 50928
+      "bytes": 36472
     },
     "harbor_pier": {
       "url": "/assets/scenes/harbor_pier.e2d839b5.png?v=4",
@@ -1892,9 +1889,9 @@
       "bytes": 34468
     },
     "ancient_hollow_night": {
-      "url": "/assets/scenes/ancient_hollow_night.86f44cac.png",
+      "url": "/assets/scenes/ancient_hollow_night.0160bead.png",
       "category": "scenes",
-      "bytes": 49117
+      "bytes": 44313
     },
     "deep_forest_night": {
       "url": "/assets/scenes/deep_forest_night.39b4fa6b.png",
