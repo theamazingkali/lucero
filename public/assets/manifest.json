@@ -1957,30 +1957,6 @@
       "category": "world",
       "hash": "87888d0f",
       "bytes": 361
-    },
-    "dojo_garden_walk": {
-      "url": "/assets/scenes/dojo_garden_walk.f5c92061.png?v=4",
-      "category": "scenes",
-      "hash": "f5c92061",
-      "bytes": 25590
-    },
-    "dojo_garden_walk_night": {
-      "url": "/assets/scenes/dojo_garden_walk_night.d4df3594.png?v=4",
-      "category": "scenes",
-      "hash": "d4df3594",
-      "bytes": 23696
-    },
-    "dojo_plaza_lane": {
-      "url": "/assets/scenes/dojo_plaza_lane.3365fbd3.png?v=4",
-      "category": "scenes",
-      "hash": "3365fbd3",
-      "bytes": 33559
-    },
-    "dojo_plaza_lane_night": {
-      "url": "/assets/scenes/dojo_plaza_lane_night.9fcd5159.png?v=4",
-      "category": "scenes",
-      "hash": "9fcd5159",
-      "bytes": 32246
     }
   },
   "scenes": [
