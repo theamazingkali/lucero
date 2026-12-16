@@ -1669,10 +1669,9 @@
       "bytes": 45211
     },
     "waterfall": {
-      "url": "/assets/scenes/waterfall.c37e2ca7.png?v=4",
+      "url": "/assets/scenes/waterfall.e345b5f1.png",
       "category": "scenes",
-      "hash": "c37e2ca7",
-      "bytes": 16229
+      "bytes": 46317
     },
     "waterfall_cavern": {
       "url": "/assets/scenes/waterfall_cavern.b61ea294.png?v=4",
@@ -1914,6 +1913,41 @@
       "url": "/assets/scenes/dojo_orthodox_ext_night.7d039642.png",
       "category": "scenes",
       "bytes": 32721
+    },
+    "waterfall_night": {
+      "url": "/assets/scenes/waterfall_night.2e10016f.png",
+      "category": "scenes",
+      "bytes": 45477
+    },
+    "waterfall_cavern_night": {
+      "url": "/assets/scenes/waterfall_cavern_night.3d795c44.png",
+      "category": "scenes",
+      "bytes": 43425
+    },
+    "pass_gorge_night": {
+      "url": "/assets/scenes/pass_gorge_night.37c3dbc0.png",
+      "category": "scenes",
+      "bytes": 43404
+    },
+    "pass_hotspring_night": {
+      "url": "/assets/scenes/pass_hotspring_night.89b0027e.png",
+      "category": "scenes",
+      "bytes": 36942
+    },
+    "ruins_night": {
+      "url": "/assets/scenes/ruins_night.bf41f369.png",
+      "category": "scenes",
+      "bytes": 41061
+    },
+    "ruins_sanctum_night": {
+      "url": "/assets/scenes/ruins_sanctum_night.d2249779.png",
+      "category": "scenes",
+      "bytes": 41548
+    },
+    "stone_pass_night": {
+      "url": "/assets/scenes/stone_pass_night.a6bb9f8d.png",
+      "category": "scenes",
+      "bytes": 36882
     }
   },
   "scenes": [
