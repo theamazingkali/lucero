@@ -173,6 +173,7 @@ const game = {
   pendingInvite: null, // { fromId, fromName, actionId, x, expiresAt }
   fishing: null, // { active, phase:'wait'|'bite'|'reel', timer, biteWindow, node }
   nodeCooldowns: {},
+  cameraX: 0,
   fade: 0, fadeDir: 0, pendingTransition: null,
   time: 0,
   particles: [],
@@ -193,7 +194,7 @@ const game = {
   activeDuel: null,
   pendingDuelInvite: null,
   trainingDummies: {
-    dojo_orthodox: { x: 86, recoil: 0, dir: 1, hits: 0, comboTimer: 0 },
+    dojo_orthodox: { x: 112, recoil: 0, dir: 1, hits: 0, comboTimer: 0 },
     dojo_martial: { x: 86, recoil: 0, dir: 1, hits: 0, comboTimer: 0 },
     dojo_swordsmen: { x: 86, recoil: 0, dir: 1, hits: 0, comboTimer: 0 }
   },
@@ -1656,6 +1657,21 @@ function update(dt) {
       }
     }
   }
+  // Cámara horizontal con scroll suave en escenas panorámicas (worldWidth > W)
+  {
+    const worldW = (sc && sc.worldWidth) ? sc.worldWidth : W;
+    const camMax = Math.max(0, worldW - W);
+    if (camMax <= 0) {
+      game.cameraX = 0;
+    } else {
+      const targetCam = Math.max(0, Math.min(camMax, p.x - W * 0.5));
+      if (Math.abs(targetCam - (game.cameraX || 0)) > 48) {
+        game.cameraX = targetCam;
+      } else {
+        game.cameraX = (game.cameraX || 0) + (targetCam - (game.cameraX || 0)) * Math.min(1, dt * 8.5);
+      }
+    }
+  }
   if (game.companion.actionTimer > 0) {
     game.companion.actionTimer -= dt;
     if (game.companion.actionTimer <= 0) { game.companion.action = null; }
@@ -2169,24 +2185,26 @@ function getSceneNightLightWarmth(sc, cx, cy) {
 }
 
 function buildSceneVariantCanvas(sceneId, baseImg, mode, skipSyntheticLights) {
+  const bw = Math.max(CW, baseImg.naturalWidth || baseImg.width || CW);
+  const bh = Math.max(CH, baseImg.naturalHeight || baseImg.height || CH);
   const c = document.createElement('canvas');
-  c.width = CW; c.height = CH;
+  c.width = bw; c.height = bh;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingEnabled = false;
-  g.drawImage(baseImg, 0, 0, CW, CH);
+  g.drawImage(baseImg, 0, 0, bw, bh);
   if (mode === 'noon') return c;
 
-  const imgData = g.getImageData(0, 0, CW, CH);
+  const imgData = g.getImageData(0, 0, bw, bh);
   const d = imgData.data;
 
   // Paso 1: Afinidad suave de cielo (0..1) continua bajo copas de árboles y arcos (sin recorte vertical)
-  const skyCont = new Float32Array(CW * CH);
-  for (let y = 0; y < CH; y++) {
-    const yy = y / CH;
+  const skyCont = new Float32Array(bw * bh);
+  for (let y = 0; y < bh; y++) {
+    const yy = y / bh;
     const vFade = Math.max(0, Math.min(1, (0.64 - yy) / 0.14));
     if (vFade <= 0) continue;
-    for (let x = 0; x < CW; x++) {
-      const p = y * CW + x;
+    for (let x = 0; x < bw; x++) {
+      const p = y * bw + x;
       const idx = p * 4;
       const r = d[idx], gr = d[idx + 1], b = d[idx + 2];
       const lum = 0.299 * r + 0.587 * gr + 0.114 * b;
@@ -2201,18 +2219,18 @@ function buildSceneVariantCanvas(sceneId, baseImg, mode, skipSyntheticLights) {
   }
 
   // Paso 2: Suavizado 3x3 (feather) para fundir techos, árboles y montañas sin bordes recortados
-  const skySoft = new Float32Array(CW * CH);
-  for (let y = 0; y < CH; y++) {
+  const skySoft = new Float32Array(bw * bh);
+  for (let y = 0; y < bh; y++) {
     const y0 = y > 0 ? y - 1 : 0;
-    const y2 = y < CH - 1 ? y + 1 : CH - 1;
-    for (let x = 0; x < CW; x++) {
+    const y2 = y < bh - 1 ? y + 1 : bh - 1;
+    for (let x = 0; x < bw; x++) {
       const x0 = x > 0 ? x - 1 : 0;
-      const x2 = x < CW - 1 ? x + 1 : CW - 1;
+      const x2 = x < bw - 1 ? x + 1 : bw - 1;
       const sum =
-        skyCont[y0 * CW + x0] + skyCont[y0 * CW + x] + skyCont[y0 * CW + x2] +
-        skyCont[y  * CW + x0] + skyCont[y  * CW + x] * 2 + skyCont[y  * CW + x2] +
-        skyCont[y2 * CW + x0] + skyCont[y2 * CW + x] + skyCont[y2 * CW + x2];
-      skySoft[y * CW + x] = sum / 10;
+        skyCont[y0 * bw + x0] + skyCont[y0 * bw + x] + skyCont[y0 * bw + x2] +
+        skyCont[y  * bw + x0] + skyCont[y  * bw + x] * 2 + skyCont[y  * bw + x2] +
+        skyCont[y2 * bw + x0] + skyCont[y2 * bw + x] + skyCont[y2 * bw + x2];
+      skySoft[y * bw + x] = sum / 10;
     }
   }
 
@@ -2228,10 +2246,10 @@ function buildSceneVariantCanvas(sceneId, baseImg, mode, skipSyntheticLights) {
   const lights = (!skipSyntheticLights && lightGain > 0) ? getSceneNightLights(sceneId, SCENES[sceneId]) : [];
 
   // Paso 3: Gradación continua cielo + terreno + iluminación cálida de lámparas y ventanas
-  for (let y = 0; y < CH; y++) {
-    const yy = y / CH;
-    for (let x = 0; x < CW; x++) {
-      const p = y * CW + x;
+  for (let y = 0; y < bh; y++) {
+    const yy = y / bh;
+    for (let x = 0; x < bw; x++) {
+      const p = y * bw + x;
       const idx = p * 4;
       const r = d[idx], gr = d[idx + 1], b = d[idx + 2];
       const lum = 0.299 * r + 0.587 * gr + 0.114 * b;
@@ -2473,22 +2491,29 @@ function draw() {
   ctx.save();
   if (shX || shY) ctx.translate(shX, shY);
 
-  // 1. Fondo nativo 224x128 con fundido gradual continuo entre horarios
+  // Cámara horizontal para escenarios panorámicos con scroll (ej. Dojos 512x128)
+  const camPx = Math.round((game.cameraX || 0) * S);
+  ctx.save();
+  if (camPx) ctx.translate(-camPx, 0);
+
+  // 1. Fondo nativo (224x128 o panorámico 512x128) con fundido gradual continuo entre horarios
   const lightState = getLightingState(game.clock, sc);
   const bgFrom = getSceneVariantByMode(game.sceneId, lightState.fromMode);
-  if (bgFrom) ctx.drawImage(bgFrom, 0, 0, CW, CH);
+  const bgW = (bgFrom && (bgFrom.naturalWidth || bgFrom.width)) ? Math.max(CW, bgFrom.naturalWidth || bgFrom.width) : CW;
+  const bgH = (bgFrom && (bgFrom.naturalHeight || bgFrom.height)) ? Math.max(CH, bgFrom.naturalHeight || bgFrom.height) : CH;
+  if (bgFrom) ctx.drawImage(bgFrom, 0, 0, bgW, bgH);
   if (lightState.blend > 0.005 && lightState.toMode !== lightState.fromMode) {
     const bgTo = getSceneVariantByMode(game.sceneId, lightState.toMode);
     if (bgTo) {
       ctx.save();
       ctx.globalAlpha = lightState.blend;
-      ctx.drawImage(bgTo, 0, 0, CW, CH);
+      ctx.drawImage(bgTo, 0, 0, bgW, bgH);
       ctx.restore();
     }
   }
   if (lightState.isRain && lightState.nightFactor > 0.04) {
     ctx.fillStyle = `rgba(14, 24, 52, ${(lightState.nightFactor * 0.40).toFixed(3)})`;
-    ctx.fillRect(0, 0, CW, CH);
+    ctx.fillRect(camPx, 0, CW, CH);
   }
 
   // 1b. Tatami de combate en los Dojos de gremio (pixel-art nativo)
@@ -2769,6 +2794,8 @@ function draw() {
     }
   }
 
+  ctx.restore(); // Fin de espacio mundo (cámara)
+
   // 15. Flechas de borde en exteriores
   const pulse = 0.45 + 0.35 * Math.sin(game.time * 3.5);
   ctx.fillStyle = `rgba(255, 252, 240, ${pulse})`;
@@ -2914,7 +2941,7 @@ function renderWorldOverlay() {
   function addTag(wx, wy, text, cls, yOff=21) {
     const wrap = document.createElement('div');
     wrap.style.position = 'absolute';
-    wrap.style.left = ((wx / W) * 100) + '%';
+    wrap.style.left = (((wx - (game.cameraX || 0)) / W) * 100) + '%';
     wrap.style.top = (((wy - yOff) / H) * 100) + '%';
     wrap.style.transform = 'translate(-50%, -100%)';
     wrap.className = cls;
@@ -3945,7 +3972,7 @@ function renderMap() {
   const totalZ = Object.keys(SCENES).length, totalR = Object.values(SCENES).filter(s => s.relic).length;
   titleEl.textContent = `Mapa del Valle (${game.visited.size}/${totalZ} zonas · ${game.relics.size}/${totalR} recuerdos${onlineTxt})`;
 
-  const mainOrder = ['west_gate','olive_chapel','vineyard_road','viaduct','west_station','bakery_alley','clock_tower','town_park','town','market','bridge','countryside','forest','ruins','coast','lighthouse','harbor_pier','sea_cove','tidal_causeway','islet_tower'];
+  const mainOrder = ['west_gate','olive_chapel','vineyard_road','viaduct','west_station','bakery_alley','clock_tower','town_park','dojo_orthodox_ext','town','market','bridge','countryside','forest','ruins','coast','lighthouse','harbor_pier','sea_cove','tidal_causeway','islet_tower'];
   const hillOrder = ['orchard_hill','windy_summit','stone_pass','alpine_lake','observatory','cloud_terrace'];
   const forestOrder = ['deep_forest','waterfall','moss_shrine','canopy_bridge','ancient_hollow','forest_glade'];
   const archOrder = ['arch_courtyard','arch_lantern_lane','arch_bell_square','arch_sea_balcony','arch_hidden_garden'];

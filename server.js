@@ -10,7 +10,7 @@ const logger = require('./src/logger');
 const { createDatabase, hashSessionToken } = require('./src/db');
 const { IpRateLimiter, TokenBucket } = require('./src/ratelimit');
 const { DuelManager } = require('./src/duel');
-const { getGuildStyleSpec, GUILD_BY_KEY } = require('./src/guilds');
+const { getGuildStyleSpec, GUILD_BY_KEY, DOJO_SCENES } = require('./src/guilds');
 const whitelist = require('./src/whitelist.json');
 
 const PORT = Number(process.env.PORT || 3000);
@@ -855,7 +855,7 @@ wss.on('connection', (ws, req) => {
         character,
         sceneId,
         lastBroadcastScene: sceneId,
-        x: Number.isFinite(msg.x) ? Math.max(0, Math.min(112, msg.x)) : 44,
+        x: Number.isFinite(msg.x) ? Math.max(0, Math.min(DOJO_SCENES.has(sceneId) ? 256 : 112, msg.x)) : 44,
         y: Number.isFinite(msg.y) ? Math.max(0, Math.min(64, msg.y)) : 59,
         facing: 1,
         viewMode: 'side',
@@ -912,7 +912,8 @@ wss.on('connection', (ws, req) => {
 
       if (VALID_CHARS.has(msg.character)) me.character = msg.character;
 
-      let nextX = Number.isFinite(msg.x) ? Math.max(0, Math.min(112, msg.x)) : me.x;
+      const maxSceneX = DOJO_SCENES.has(me.sceneId) ? 256 : 112;
+      let nextX = Number.isFinite(msg.x) ? Math.max(0, Math.min(maxSceneX, msg.x)) : me.x;
       let nextY = Number.isFinite(msg.y) ? Math.max(0, Math.min(64, msg.y)) : me.y;
 
       if (!sceneChanged) {
@@ -1068,7 +1069,7 @@ wss.on('connection', (ws, req) => {
         type: 'fx',
         fromId: me.id,
         sceneId: me.sceneId,
-        x: Number.isFinite(msg.x) ? Math.max(0, Math.min(112, msg.x)) : me.x,
+        x: Number.isFinite(msg.x) ? Math.max(0, Math.min(DOJO_SCENES.has(me.sceneId) ? 256 : 112, msg.x)) : me.x,
         y: Number.isFinite(msg.y) ? Math.max(0, Math.min(64, msg.y)) : me.y,
         kind,
         count: Number.isInteger(msg.count) ? Math.max(1, Math.min(12, msg.count)) : 5,

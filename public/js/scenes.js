@@ -327,13 +327,18 @@ const SCENES = {
     spots:[ { x:36, label:'Panadería', title:'Avenida del Reloj', text:'El reloj marca la hora tranquila sobre los tejados de terracota.' } ]
   },
   town_park: {
-    id:'town_park', name:'Parque de la Glorieta', biome:'town', groundY:59, left:'clock_tower', right:'town', ambient:'leaves',
-    doors:[ { x:74, target:'dojo_orthodox', spawnX:16, label:'Entrar: Dojo Ortodoxo' } ],
+    id:'town_park', name:'Parque de la Glorieta', biome:'town', groundY:59, left:'clock_tower', right:'dojo_orthodox_ext', ambient:'leaves',
     nodes:[ { kind:'bench', x:14, label:'Sentarse en la Banca' }, { kind:'bug', x:30, pool:['blue_bfly','monarch_bfly','beetle'], label:'Atrapar Mariposas' }, { kind:'bench', x:98, label:'Sentarse en la Banca' } ],
     spots:[ { x:56, label:'Glorieta', title:'Glorieta de Piedra', text:'Los vecinos se reúnen aquí los domingos al mediodía para escuchar música.' } ]
   },
+  dojo_orthodox_ext: {
+    id:'dojo_orthodox_ext', name:'Fachada del Dojo Ortodoxo', biome:'town', groundY:59, left:'town_park', right:'town', ambient:'motes',
+    doors:[ { x:56, target:'dojo_orthodox', spawnX:14, label:'Entrar: Dojo Ortodoxo' } ],
+    nodes:[ { kind:'bench', x:98, label:'Sentarse en la Banca' } ],
+    spots:[ { x:56, label:'Dojo Ortodoxo', title:'Sede del Gremio Ortodoxo', text:'Sede principal de los duelistas ortodoxos. Adentro te esperan el tatami de prácticas, los muñecos y la zona de duelos.' } ]
+  },
   town: {
-    id:'town', name:'Plaza del Pueblo', biome:'town', groundY:59, left:'town_park', right:'market', ambient:'motes',
+    id:'town', name:'Plaza del Pueblo', biome:'town', groundY:59, left:'dojo_orthodox_ext', right:'market', ambient:'motes',
     doors:[
       { x:21, target:'interior_tavern', spawnX:26, label:'Entrar: Taberna de Marta' },
       { x:97, target:'interior_cabin', spawnX:98, label:'Entrar: Tu Cabaña' }
@@ -588,11 +593,14 @@ const SCENES = {
   },
   dojo_orthodox: {
     id:'dojo_orthodox', name:'Dojo Ortodoxo', biome:'town', interior:true, isDojo:true, dojoGuild:'orthodox',
-    bgKey:'interior_workshop', groundY:59, minX:10, maxX:104, left:null, right:null, ambient:'motes',
-    tatami:{ x1:20, x2:72, accent:'#b85c38' },
-    doors:[ { x:13, target:'town_park', spawnX:74, label:'Salir: Parque de la Glorieta' } ],
+    worldWidth:256, groundY:59, minX:8, maxX:246, left:null, right:null, ambient:'motes',
+    tatamiZone:{ x1:52, x2:234 },
+    doors:[ { x:10, target:'dojo_orthodox_ext', spawnX:56, label:'Salir: Fachada del Dojo Ortodoxo' } ],
     nodes:[],
-    spots:[ { x:46, label:'Tatami', title:'Tatami del Gremio Ortodoxo', text:'Zona de combate de entrenamiento con espada de madera. El muñeco de prácticas aguarda a la derecha.' } ]
+    spots:[
+      { x:36, label:'Recepción', title:'Recepción del Dojo Ortodoxo', text:'Registro de duelistas y armero de espadas de madera. Pulsa [U] para unirte al Gremio Ortodoxo.' },
+      { x:190, label:'Gradas', title:'Tatami de Duelos', text:'Zona despejada frente a las gradas para combates de entrenamiento con espada de madera. Pulsa [B] cerca de otro jugador para retarlo.' }
+    ]
   },
   dojo_martial: {
     id:'dojo_martial', name:'Dojo de Artes Marciales', biome:'town', interior:true, isDojo:true, dojoGuild:'martial',
