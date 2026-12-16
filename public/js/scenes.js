@@ -370,7 +370,7 @@ const SCENES = {
     spots:[ { x:54, label:'Hito', title:'Piedra de Camino', text:'Señala el bosque al este y un sendero que asciende hacia la sierra y el observatorio.' } ]
   },
   forest: {
-    id:'forest', name:'Arroyo del Bosque', biome:'forest', groundY:54, left:'countryside', right:'ruins', ambient:'leaves',
+    id:'forest', name:'Arroyo del Bosque', biome:'forest', groundY:50, left:'countryside', right:'ruins', ambient:'leaves',
     portal:{ x:24, target:'deep_forest', spawnX:16, label:'Bosque Profundo ↑' },
     nodes:[ { kind:'forage', x:44, pool:['mushroom','berries','herbs','firewood'], label:'Recolectar Bosque' }, { kind:'fish', x:42, waterX:56, waterY:59, pool:['trout','sardine'], label:'Pescar en el Arroyo' } ],
     spots:[]
