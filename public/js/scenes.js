@@ -327,18 +327,28 @@ const SCENES = {
     spots:[ { x:36, label:'Panadería', title:'Avenida del Reloj', text:'El reloj marca la hora tranquila sobre los tejados de terracota.' } ]
   },
   town_park: {
-    id:'town_park', name:'Parque de la Glorieta', biome:'town', groundY:59, left:'clock_tower', right:'dojo_orthodox_ext', ambient:'leaves',
+    id:'town_park', name:'Parque de la Glorieta', biome:'town', groundY:59, left:'clock_tower', right:'dojo_garden_walk', ambient:'leaves',
     nodes:[ { kind:'bench', x:14, label:'Sentarse en la Banca' }, { kind:'bug', x:30, pool:['blue_bfly','monarch_bfly','beetle'], label:'Atrapar Mariposas' }, { kind:'bench', x:98, label:'Sentarse en la Banca' } ],
     spots:[ { x:56, label:'Glorieta', title:'Glorieta de Piedra', text:'Los vecinos se reúnen aquí los domingos al mediodía para escuchar música.' } ]
   },
+  dojo_garden_walk: {
+    id:'dojo_garden_walk', name:'Paseo del Dojo', biome:'town', groundY:59, left:'town_park', right:'dojo_orthodox_ext', ambient:'leaves',
+    nodes:[ { kind:'bench', x:15, label:'Sentarse en la Banca' } ],
+    spots:[ { x:78, label:'Tablón', title:'Tablón del Jardín', text:'Avisos de entrenamientos matutinos y normas del patio anexo del Dojo Ortodoxo.' } ]
+  },
   dojo_orthodox_ext: {
-    id:'dojo_orthodox_ext', name:'Fachada del Dojo Ortodoxo', biome:'town', groundY:59, left:'town_park', right:'town', ambient:'motes',
+    id:'dojo_orthodox_ext', name:'Fachada del Dojo Ortodoxo', biome:'town', groundY:59, left:'dojo_garden_walk', right:'dojo_plaza_lane', ambient:'motes',
     doors:[ { x:56, target:'dojo_orthodox', spawnX:14, label:'Entrar: Dojo Ortodoxo' } ],
     nodes:[ { kind:'bench', x:98, label:'Sentarse en la Banca' } ],
     spots:[ { x:56, label:'Dojo Ortodoxo', title:'Sede del Gremio Ortodoxo', text:'Sede principal de los duelistas ortodoxos. Adentro te esperan el tatami de prácticas, los muñecos y la zona de duelos.' } ]
   },
+  dojo_plaza_lane: {
+    id:'dojo_plaza_lane', name:'Callejón del Gremio', biome:'town', groundY:59, left:'dojo_orthodox_ext', right:'town', ambient:'motes',
+    nodes:[ { kind:'bench', x:26, label:'Sentarse en la Banca' } ],
+    spots:[ { x:88, label:'Fuente', title:'Fuente del León', text:'Agua fresca de manantial junto al paseo que conecta el Dojo Ortodoxo con la Plaza del Pueblo.' } ]
+  },
   town: {
-    id:'town', name:'Plaza del Pueblo', biome:'town', groundY:59, left:'dojo_orthodox_ext', right:'market', ambient:'motes',
+    id:'town', name:'Plaza del Pueblo', biome:'town', groundY:59, left:'dojo_plaza_lane', right:'market', ambient:'motes',
     doors:[
       { x:21, target:'interior_tavern', spawnX:26, label:'Entrar: Taberna de Marta' },
       { x:97, target:'interior_cabin', spawnX:98, label:'Entrar: Tu Cabaña' }
