@@ -356,8 +356,8 @@ const SCENES = {
     spots:[ { x:20, label:'Fuente', title:'Mercado de la Fuente', text:'A la derecha el edificio de piedra alberga el Museo y Archivo Histórico de Nicolás.' } ]
   },
   bridge: {
-    id:'bridge', name:'Puente del Río', biome:'river', groundY:54, left:'market', right:'countryside', ambient:'water',
-    doors:[ { x:102, target:'interior_fishmarket', spawnX:98, label:'Entrar: Lonja de Braulio' } ],
+    id:'bridge', name:'Puente del Río', biome:'river', groundY:55, left:'market', right:'countryside', ambient:'water',
+    doors:[ { x:88, target:'interior_fishmarket', spawnX:98, label:'Entrar: Lonja de Braulio' } ],
     nodes:[ { kind:'fish', x:34, waterX:48, waterY:41, pool:['sardine','trout','old_boot'], label:'Pescar en el Río' }, { kind:'bug', x:24, pool:['dragonfly','blue_bfly'], label:'Atrapar Libélulas' } ],
     spots:[]
   },
@@ -388,14 +388,14 @@ const SCENES = {
     spots:[ { x:50, label:'Barandal', title:'Brisa Marina', text:'El camino costero desciende suavemente hacia el faro del puerto.' } ]
   },
   lighthouse: {
-    id:'lighthouse', name:'Faro del Puerto', biome:'coast', groundY:48, left:'coast', right:null, maxX:62, ambient:'water',
-    relic:{ id:'r_light', x:54, y:44, title:'Lente del Faro', text:'Un pequeño prisma de cristal marino dejado junto al muro del muelle.' },
-    doors:[ { x:39, target:'interior_lighthouse', spawnX:22, label:'Entrar: Mirador del Faro' } ],
-    portal:{ x:60, target:'harbor_pier', spawnX:14, label:'Zarpar al Muelle en Barca' },
+    id:'lighthouse', name:'Faro del Puerto', biome:'coast', groundY:51, left:'coast', right:null, maxX:88, ambient:'water',
+    relic:{ id:'r_light', x:78, y:47, title:'Lente del Faro', text:'Un pequeño prisma de cristal marino dejado junto al muro del muelle.' },
+    doors:[ { x:40, target:'interior_lighthouse', spawnX:22, label:'Entrar: Mirador del Faro' } ],
+    portal:{ x:88, target:'harbor_pier', spawnX:14, label:'Zarpar al Muelle en Barca' },
     spots:[]
   },
   harbor_pier: {
-    id:'harbor_pier', name:'Muelle de Pescadores', biome:'river', groundY:56, left:null, minX:8, right:'sea_cove', ambient:'water',
+    id:'harbor_pier', name:'Muelle de Pescadores', biome:'river', groundY:54, left:null, minX:8, right:'sea_cove', ambient:'water',
     portal:{ x:14, target:'lighthouse', spawnX:58, label:'Volver en Barca al Faro' },
     nodes:[ { kind:'fish', x:48, waterX:62, waterY:46, pool:['sardine','seabass','crab','squid','moonfish'], label:'Pescar en el Muelle' } ],
     spots:[ { x:34, label:'Barcas', title:'Barcas Amarradas', text:'Las barcas unen el muelle con el Faro del Puerto. Hacia el este sigue la cala de los acantilados.' } ]

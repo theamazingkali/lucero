@@ -1117,16 +1117,16 @@
       "bytes": 48706
     },
     "arch_bell_square": {
-      "url": "/assets/scenes/arch_bell_square.6d8dc993.png?v=4",
+      "url": "/assets/scenes/arch_bell_square.89bc299f.png?v=4",
       "category": "scenes",
-      "hash": "6d8dc993",
-      "bytes": 12261
+      "hash": "89bc299f",
+      "bytes": 13073
     },
     "arch_bell_square_night": {
-      "url": "/assets/scenes/arch_bell_square_night.cce9388c.png?v=4",
+      "url": "/assets/scenes/arch_bell_square_night.2bd34fd5.png?v=4",
       "category": "scenes",
-      "hash": "cce9388c",
-      "bytes": 12212
+      "hash": "2bd34fd5",
+      "bytes": 13043
     },
     "arch_courtyard": {
       "url": "/assets/scenes/arch_courtyard.f96bada2.png?v=4",
@@ -1189,16 +1189,16 @@
       "bytes": 19377
     },
     "bridge": {
-      "url": "/assets/scenes/bridge.c553ab65.png?v=4",
+      "url": "/assets/scenes/bridge.c31fb75e.png?v=4",
       "category": "scenes",
-      "hash": "c553ab65",
-      "bytes": 12195
+      "hash": "c31fb75e",
+      "bytes": 12127
     },
     "bridge_night": {
-      "url": "/assets/scenes/bridge_night.3eb6a1cf.png?v=4",
+      "url": "/assets/scenes/bridge_night.edd0ed3f.png?v=4",
       "category": "scenes",
-      "hash": "3eb6a1cf",
-      "bytes": 12508
+      "hash": "edd0ed3f",
+      "bytes": 12028
     },
     "canopy_bridge": {
       "url": "/assets/scenes/canopy_bridge.19139e1d.png",
@@ -1236,16 +1236,16 @@
       "bytes": 17765
     },
     "city_craftsmen": {
-      "url": "/assets/scenes/city_craftsmen.03d6fb9c.png?v=4",
+      "url": "/assets/scenes/city_craftsmen.6adda253.png?v=4",
       "category": "scenes",
-      "hash": "03d6fb9c",
-      "bytes": 14604
+      "hash": "6adda253",
+      "bytes": 14090
     },
     "city_craftsmen_night": {
-      "url": "/assets/scenes/city_craftsmen_night.4138ea79.png?v=4",
+      "url": "/assets/scenes/city_craftsmen_night.29f9ba09.png?v=4",
       "category": "scenes",
-      "hash": "4138ea79",
-      "bytes": 14546
+      "hash": "29f9ba09",
+      "bytes": 14169
     },
     "city_library": {
       "url": "/assets/scenes/city_library.5c164f0b.png?v=4",
@@ -1448,16 +1448,16 @@
       "bytes": 16414
     },
     "lighthouse": {
-      "url": "/assets/scenes/lighthouse.0e2211e7.png?v=4",
+      "url": "/assets/scenes/lighthouse.fbb713eb.png?v=4",
       "category": "scenes",
-      "hash": "0e2211e7",
-      "bytes": 8752
+      "hash": "fbb713eb",
+      "bytes": 10322
     },
     "lighthouse_night": {
-      "url": "/assets/scenes/lighthouse_night.2c5ff3b7.png?v=4",
+      "url": "/assets/scenes/lighthouse_night.5cc2a554.png?v=4",
       "category": "scenes",
-      "hash": "2c5ff3b7",
-      "bytes": 10184
+      "hash": "5cc2a554",
+      "bytes": 10595
     },
     "market": {
       "url": "/assets/scenes/market.fc67a1aa.png?v=4",
@@ -1489,22 +1489,22 @@
       "bytes": 54423
     },
     "observatory": {
-      "url": "/assets/scenes/observatory.241f3e77.png?v=4",
+      "url": "/assets/scenes/observatory.173ccb06.png?v=4",
       "category": "scenes",
-      "hash": "241f3e77",
-      "bytes": 11894
+      "hash": "173ccb06",
+      "bytes": 12054
     },
     "olive_chapel": {
-      "url": "/assets/scenes/olive_chapel.046efb1b.png?v=4",
+      "url": "/assets/scenes/olive_chapel.3a98854b.png?v=4",
       "category": "scenes",
-      "hash": "046efb1b",
-      "bytes": 12444
+      "hash": "3a98854b",
+      "bytes": 15415
     },
     "olive_chapel_night": {
-      "url": "/assets/scenes/olive_chapel_night.d1d4d812.png?v=4",
+      "url": "/assets/scenes/olive_chapel_night.a0e27a41.png?v=4",
       "category": "scenes",
-      "hash": "d1d4d812",
-      "bytes": 11443
+      "hash": "a0e27a41",
+      "bytes": 14757
     },
     "orchard_hill": {
       "url": "/assets/scenes/orchard_hill.769f552b.png?v=4",
@@ -1531,16 +1531,16 @@
       "bytes": 16610
     },
     "pass_hermitage": {
-      "url": "/assets/scenes/pass_hermitage.a013ed1f.png?v=4",
+      "url": "/assets/scenes/pass_hermitage.59b26e8c.png?v=4",
       "category": "scenes",
-      "hash": "a013ed1f",
-      "bytes": 12804
+      "hash": "59b26e8c",
+      "bytes": 14709
     },
     "pass_hermitage_night": {
-      "url": "/assets/scenes/pass_hermitage_night.6b755f53.png?v=4",
+      "url": "/assets/scenes/pass_hermitage_night.3393010c.png?v=4",
       "category": "scenes",
-      "hash": "6b755f53",
-      "bytes": 11895
+      "hash": "3393010c",
+      "bytes": 13719
     },
     "pass_hotspring": {
       "url": "/assets/scenes/pass_hotspring.d2ec0e01.png?v=4",
@@ -1854,10 +1854,10 @@
       "bytes": 3383
     },
     "dojo_orthodox_ext": {
-      "url": "/assets/scenes/dojo_orthodox_ext.525853be.png?v=4",
+      "url": "/assets/scenes/dojo_orthodox_ext.8ed57ad4.png?v=4",
       "category": "scenes",
-      "hash": "525853be",
-      "bytes": 13544
+      "hash": "8ed57ad4",
+      "bytes": 13755
     },
     "dojo_orthodox": {
       "url": "/assets/scenes/dojo_orthodox.6ad8bde4.png",
@@ -1885,10 +1885,10 @@
       "bytes": 51405
     },
     "observatory_night": {
-      "url": "/assets/scenes/observatory_night.e5fa1eaf.png?v=4",
+      "url": "/assets/scenes/observatory_night.7bbb5749.png?v=4",
       "category": "scenes",
-      "hash": "e5fa1eaf",
-      "bytes": 12087
+      "hash": "7bbb5749",
+      "bytes": 11253
     },
     "ancient_hollow_night": {
       "url": "/assets/scenes/ancient_hollow_night.8063dfad.png",
@@ -1906,10 +1906,10 @@
       "bytes": 52697
     },
     "dojo_orthodox_ext_night": {
-      "url": "/assets/scenes/dojo_orthodox_ext_night.09db6f3d.png?v=4",
+      "url": "/assets/scenes/dojo_orthodox_ext_night.36c03bbb.png?v=4",
       "category": "scenes",
-      "hash": "09db6f3d",
-      "bytes": 13526
+      "hash": "36c03bbb",
+      "bytes": 14023
     },
     "waterfall_night": {
       "url": "/assets/scenes/waterfall_night.1fcb78c7.png",
