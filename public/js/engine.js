@@ -2558,26 +2558,16 @@ function draw() {
     ctx.restore();
   }
 
-  // 1b3. Barcos amarrados con balanceo sutil (harbor_pier)
-  if (sc && sc.mooredBoats && bgFrom) {
+  // 1b3. Barcos amarrados con balanceo sutil (harbor_pier, solo los sprites de barco)
+  if (sc && sc.mooredBoats) {
     for (const mb of sc.mooredBoats) {
+      const bImg = images[mb.key];
+      if (!bImg) continue;
       const dy = (Math.sin(game.time * 2.1 + (mb.phase || 0)) > 0.15) ? 1 : 0;
-      if (dy > 0) {
-        const sh = mb.pierY - mb.y - dy;
-        if (sh > 2) {
-          ctx.drawImage(bgFrom, mb.x, mb.y, mb.w, dy, mb.x, mb.y, mb.w, dy);
-          ctx.drawImage(bgFrom, mb.x, mb.y, mb.w, sh, mb.x, mb.y + dy, mb.w, sh);
-          if (lightState.blend > 0.005 && lightState.toMode !== lightState.fromMode) {
-            const bgTo = getSceneVariantByMode(game.sceneId, lightState.toMode);
-            if (bgTo) {
-              ctx.save();
-              ctx.globalAlpha = lightState.blend;
-              ctx.drawImage(bgTo, mb.x, mb.y, mb.w, dy, mb.x, mb.y, mb.w, dy);
-              ctx.drawImage(bgTo, mb.x, mb.y, mb.w, sh, mb.x, mb.y + dy, mb.w, sh);
-              ctx.restore();
-            }
-          }
-        }
+      const bw = bImg.naturalWidth || bImg.width;
+      const bh = Math.min(bImg.naturalHeight || bImg.height, mb.pierY - (mb.y + dy));
+      if (bh > 2) {
+        drawLitCell(ctx, bImg, 0, 0, mb.x, mb.y + dy, false, bw, bh);
       }
     }
   }
