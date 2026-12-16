@@ -333,8 +333,8 @@ const SCENES = {
   },
   dojo_garden_walk: {
     id:'dojo_garden_walk', name:'Paseo del Dojo', biome:'town', groundY:59, left:'town_park', right:'dojo_orthodox_ext', ambient:'leaves',
-    nodes:[ { kind:'bench', x:43, label:'Sentarse en la Banca' } ],
-    spots:[ { x:102, label:'Tablón', title:'Tablón del Jardín', text:'Avisos de entrenamientos matutinos y normas del patio anexo del Dojo Ortodoxo.' } ]
+    nodes:[ { kind:'bench', x:24, label:'Sentarse en la Banca' } ],
+    spots:[ { x:99, label:'Tablón', title:'Tablón del Jardín', text:'Avisos de entrenamientos matutinos y normas del patio anexo del Dojo Ortodoxo.' } ]
   },
   dojo_orthodox_ext: {
     id:'dojo_orthodox_ext', name:'Fachada del Dojo Ortodoxo', biome:'town', groundY:59, left:'dojo_garden_walk', right:'dojo_plaza_lane', ambient:'motes',
@@ -344,8 +344,8 @@ const SCENES = {
   },
   dojo_plaza_lane: {
     id:'dojo_plaza_lane', name:'Callejón del Gremio', biome:'town', groundY:59, left:'dojo_orthodox_ext', right:'town', ambient:'motes',
-    nodes:[ { kind:'bench', x:30, label:'Sentarse en la Banca' } ],
-    spots:[ { x:70, label:'Fuente', title:'Fuente del León', text:'Agua fresca de manantial junto al paseo que conecta el Dojo Ortodoxo con la Plaza del Pueblo.' } ]
+    nodes:[ { kind:'bench', x:44, label:'Sentarse en la Banca' } ],
+    spots:[ { x:44, label:'Mirador', title:'Mirador de la Bahía', text:'Un tranquilo mirador con buganvillas entre el Dojo Ortodoxo y la Plaza del Pueblo.' } ]
   },
   town: {
     id:'town', name:'Plaza del Pueblo', biome:'town', groundY:59, left:'dojo_plaza_lane', right:'market', ambient:'motes',
