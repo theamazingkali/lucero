@@ -63,6 +63,7 @@ const net = {
           x: game.player.x,
           y: game.player.y,
           outfit: game.wardrobe?.outfit || 'default',
+          guildStyle: game.guild?.style || 'orthodox',
           token: (game.authToken && this.isSameOriginWs(this.serverUrl)) ? game.authToken : undefined
         }));
         addChatMessage('', 'Conectado al servidor del valle.', true);
@@ -172,6 +173,14 @@ const net = {
     this.send({ type: 'duel_accept', fromId });
   },
 
+  sendDuelDecline(fromId) {
+    this.send({ type: 'duel_decline', fromId });
+  },
+
+  sendSetGuildStyle(guildKey) {
+    this.send({ type: 'set_guild_style', guildKey });
+  },
+
   sendCombatInput(move, extra = {}) {
     if (!this.connected || !game.activeDuel) return;
     this.send({ type: 'combat_input', move, ts: Date.now(), ...extra });
@@ -210,16 +219,22 @@ const net = {
     r.blocking = !!msg.blocking;
     r.guardMoveDir = msg.guardMoveDir === -1 ? -1 : 1;
     r.outfit = msg.outfit || 'default';
+    if (typeof msg.guildKey === 'string') r.guildKey = msg.guildKey;
+    if (typeof msg.guildStyle === 'string') r.guildStyle = msg.guildStyle;
+    if (typeof msg.guildTag === 'string') r.guildTag = msg.guildTag;
   },
 
   handleMessage(msg) {
     if (msg.type === 'welcome') {
       this.myId = msg.id;
+      if (msg.guild && typeof applyMyGuild === 'function') applyMyGuild(msg.guild, true);
       game.remotes.clear();
       (msg.players || []).forEach(pl => {
         if (pl.id !== this.myId) game.remotes.set(pl.id, { ...pl, tx: pl.x, ty: pl.y, bubble: null });
       });
       updateHUD();
+    } else if (msg.type === 'guild_updated') {
+      if (msg.guild && typeof applyMyGuild === 'function') applyMyGuild(msg.guild, false);
     } else if (msg.type === 'player_join' && msg.player && msg.player.id !== this.myId) {
       const pl = msg.player;
       game.remotes.set(pl.id, { ...pl, tx: pl.x, ty: pl.y, bubble: null });
@@ -245,32 +260,106 @@ const net = {
       this._closeSocketOnly();
       this.scheduleReconnect(Number(msg.reconnectMs) || 3000);
     } else if (msg.type === 'duel_invite') {
-      game.pendingDuelInvite = { fromId: msg.fromId, fromName: msg.fromName, wager: msg.wager || 0, expiresAt: performance.now() + 15000 };
+      game.pendingDuelInvite = {
+        fromId: msg.fromId,
+        fromName: msg.fromName,
+        fromGuildTag: msg.fromGuildTag || '',
+        fromStyle: msg.fromStyle || 'orthodox',
+        isDojo: !!msg.isDojo,
+        wager: msg.wager || 0,
+        expiresAt: performance.now() + 15000
+      };
       audio.blip(true);
-      const wagerTxt = msg.wager > 0 ? ` (${msg.wager} oro)` : '';
-      addChatMessage('', `${msg.fromName} te desafía a un duelo${wagerTxt}.`, true);
+      const modeTxt = msg.isDojo ? ' de entrenamiento en el tatami' : (msg.wager > 0 ? ` (${msg.wager} oro)` : '');
+      addChatMessage('', `${msg.fromName} te reta a un duelo${modeTxt}.`, true);
+      if (typeof renderDuelInviteBanner === 'function') renderDuelInviteBanner();
+    } else if (msg.type === 'duel_invite_sent') {
+      showFloatingNotice(`Reto de duelo enviado a ${msg.targetName}...`);
+    } else if (msg.type === 'duel_declined') {
+      if (game.pendingDuelInvite && game.pendingDuelInvite.fromId === msg.fromId) {
+        game.pendingDuelInvite = null;
+      }
+      if (typeof renderDuelInviteBanner === 'function') renderDuelInviteBanner();
+      const txt = msg.targetId === this.myId
+        ? 'Rechazaste la solicitud de duelo.'
+        : `${msg.targetName || 'Tu rival'} rechazó el duelo.`;
+      showFloatingNotice(txt);
+      addChatMessage('', txt, true);
     } else if (msg.type === 'duel_start') {
-      if (msg.p1?.id === this.myId || msg.p2?.id === this.myId) {
-        game.activeDuel = { duelId: msg.duelId, p1: msg.p1, p2: msg.p2, wager: msg.wager || 0 };
+      const involved = (msg.p1?.id === this.myId || msg.p2?.id === this.myId);
+      if (involved) {
+        game.pendingDuelInvite = null;
+        if (typeof renderDuelInviteBanner === 'function') renderDuelInviteBanner();
+        // Pre-duel full restore: hunger, thirst, stamina, energy, and HP
+        const rv = msg.restoreVitals || { hp: 100, stamina: 100, hunger: 100, thirst: 100, energy: 100 };
+        game.vitals.hunger = rv.hunger ?? 100;
+        game.vitals.thirst = rv.thirst ?? 100;
+        game.vitals.energy = rv.energy ?? 100;
+        game.vitals.hp = rv.hp ?? 100;
+        game.vitals.stamina = rv.stamina ?? 100;
+        game.activeDuel = {
+          duelId: msg.duelId,
+          isDojo: !!msg.isDojo,
+          p1: msg.p1,
+          p2: msg.p2,
+          wager: msg.wager || 0,
+          hp: { [msg.p1.id]: msg.p1.hp ?? 100, [msg.p2.id]: msg.p2.hp ?? 100 },
+          stamina: { [msg.p1.id]: msg.p1.stamina ?? 100, [msg.p2.id]: msg.p2.stamina ?? 100 },
+          inGuard: { [msg.p1.id]: true, [msg.p2.id]: true },
+        };
         game.combatGuard = true;
+        if (typeof renderDuelHud === 'function') renderDuelHud();
+        updateHUD();
+        showFloatingNotice(msg.isDojo ? '¡Duelo en tatami! Vitales restaurados.' : '¡Duelo iniciado! Vitales restaurados.');
       }
       addChatMessage('', `¡Duelo iniciado: ${msg.p1?.username} vs ${msg.p2?.username}!`, true);
-    } else if (msg.type === 'duel_hit') {
+    } else if (msg.type === 'duel_state') {
       if (game.activeDuel && game.activeDuel.duelId === msg.duelId) {
-        game.activeDuel.hp = msg.hp;
-        game.activeDuel.stamina = msg.stamina;
-      }
-      if (msg.outcome === 'hit' || msg.outcome === 'blocked') audio.hitImpact(msg.move === 'combo');
-      else if (msg.outcome === 'parried') audio.blip(true);
-    } else if (msg.type === 'duel_end') {
-      if (game.activeDuel && game.activeDuel.duelId === msg.duelId) game.activeDuel = null;
-      if (msg.gold && this.myId && Number.isFinite(msg.gold[this.myId])) {
-        game.gold = msg.gold[this.myId];
+        if (msg.hp) game.activeDuel.hp = msg.hp;
+        if (msg.stamina) game.activeDuel.stamina = msg.stamina;
+        if (msg.inGuard) game.activeDuel.inGuard = msg.inGuard;
+        if (this.myId && msg.hp && Number.isFinite(msg.hp[this.myId])) game.vitals.hp = msg.hp[this.myId];
+        if (this.myId && msg.stamina && Number.isFinite(msg.stamina[this.myId])) game.vitals.stamina = msg.stamina[this.myId];
+        if (typeof renderDuelHud === 'function') renderDuelHud();
         updateHUD();
       }
+    } else if (msg.type === 'duel_hit') {
+      if (game.activeDuel && game.activeDuel.duelId === msg.duelId) {
+        if (msg.hp) game.activeDuel.hp = msg.hp;
+        if (msg.stamina) game.activeDuel.stamina = msg.stamina;
+        if (this.myId && msg.hp && Number.isFinite(msg.hp[this.myId])) game.vitals.hp = msg.hp[this.myId];
+        if (this.myId && msg.stamina && Number.isFinite(msg.stamina[this.myId])) game.vitals.stamina = msg.stamina[this.myId];
+        if (typeof renderDuelHud === 'function') renderDuelHud();
+        updateHUD();
+      }
+      if (msg.outcome === 'hit' || msg.outcome === 'blocked') audio.hitImpact(msg.move === 'combo' || msg.move === 'heavy_sword');
+      else if (msg.outcome === 'parried') audio.blip(true);
+    } else if (msg.type === 'duel_stamina_low') {
+      if (Number.isFinite(msg.stamina)) game.vitals.stamina = msg.stamina;
+      showFloatingNotice('¡Sin stamina! Mantén la guardia [G] para recuperar.');
+      updateHUD();
+    } else if (msg.type === 'duel_end') {
+      if (game.activeDuel && game.activeDuel.duelId === msg.duelId) {
+        game.activeDuel = null;
+        if (typeof renderDuelHud === 'function') renderDuelHud();
+      }
+      if (msg.reason === 'kneel' && msg.loserId === this.myId) {
+        game.vitals.hp = 0;
+        game.combatGuard = false;
+        if (typeof playPlayerAction === 'function') playPlayerAction('kneel_defeat', 3.4);
+      }
+      if (msg.gold && this.myId && Number.isFinite(msg.gold[this.myId])) {
+        game.gold = msg.gold[this.myId];
+      }
+      updateHUD();
       const wagerTxt = msg.wagerTransferred > 0 ? ` (+${msg.wagerTransferred} oro)` : '';
-      addChatMessage('', `Duelo finalizado — Ganador: ${msg.winnerName || 'Empate'}${wagerTxt}.`, true);
+      const endMsg = msg.reason === 'kneel'
+        ? `${msg.loserName || 'El rival'} cae de rodillas. ¡Victoria para ${msg.winnerName}${wagerTxt}!`
+        : `Duelo finalizado — Ganador: ${msg.winnerName || 'Empate'}${wagerTxt}.`;
+      showFloatingNotice(endMsg);
+      addChatMessage('', endMsg, true);
     } else if (msg.type === 'duel_error') {
+      showFloatingNotice(msg.error || 'No se pudo iniciar el duelo.');
       addChatMessage('', msg.error || 'No se pudo iniciar el duelo.', true);
     } else if (msg.type === 'chat') {
       const z = SCENES[msg.sceneId] ? SCENES[msg.sceneId].name : '';

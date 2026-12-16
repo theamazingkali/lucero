@@ -278,7 +278,10 @@ const SCENES = {
   // === RUTA PRINCIPAL (20 ZONAS DE OESTE A ESTE) ===
   west_gate: {
     id:'west_gate', name:'Portal del Poniente', biome:'countryside', groundY:59, left:null, right:'olive_chapel', ambient:'motes',
-    doors:[ { x:38, target:'west_valley_road', spawnX:80, label:'Cruzar el Arco: Calzada de los Cipreses ↑' } ],
+    doors:[
+      { x:38, target:'west_valley_road', spawnX:80, label:'Cruzar el Arco: Calzada de los Cipreses ↑' },
+      { x:68, target:'dojo_martial', spawnX:16, label:'Entrar: Dojo de Artes Marciales' }
+    ],
     nodes:[ { kind:'forage', x:84, pool:['herbs','berries','lemon'], label:'Hierbas del Camino' } ],
     spots:[ { x:26, label:'Arco', title:'Portal del Poniente', text:'El antiguo arco de piedra marca el límite occidental del valle, abierto hacia los campos dorados.' } ]
   },
@@ -325,6 +328,7 @@ const SCENES = {
   },
   town_park: {
     id:'town_park', name:'Parque de la Glorieta', biome:'town', groundY:59, left:'clock_tower', right:'town', ambient:'leaves',
+    doors:[ { x:74, target:'dojo_orthodox', spawnX:16, label:'Entrar: Dojo Ortodoxo' } ],
     nodes:[ { kind:'bench', x:14, label:'Sentarse en la Banca' }, { kind:'bug', x:30, pool:['blue_bfly','monarch_bfly','beetle'], label:'Atrapar Mariposas' }, { kind:'bench', x:98, label:'Sentarse en la Banca' } ],
     spots:[ { x:56, label:'Glorieta', title:'Glorieta de Piedra', text:'Los vecinos se reúnen aquí los domingos al mediodía para escuchar música.' } ]
   },
@@ -582,6 +586,30 @@ const SCENES = {
     doors:[ { x:101, target:'clock_tower', spawnX:77, label:'Salir: Avenida del Reloj' } ],
     nodes:[], spots:[ { x:26, label:'Fragua y Yunque', title:'Fragua de Tomás', text:'Brasas encendidas, herramientas de acero templado y planos de carpintería.' } ]
   },
+  dojo_orthodox: {
+    id:'dojo_orthodox', name:'Dojo Ortodoxo', biome:'town', interior:true, isDojo:true, dojoGuild:'orthodox',
+    bgKey:'interior_workshop', groundY:59, minX:10, maxX:104, left:null, right:null, ambient:'motes',
+    tatami:{ x1:20, x2:72, accent:'#b85c38' },
+    doors:[ { x:13, target:'town_park', spawnX:74, label:'Salir: Parque de la Glorieta' } ],
+    nodes:[],
+    spots:[ { x:46, label:'Tatami', title:'Tatami del Gremio Ortodoxo', text:'Zona de combate de entrenamiento con espada de madera. El muñeco de prácticas aguarda a la derecha.' } ]
+  },
+  dojo_martial: {
+    id:'dojo_martial', name:'Dojo de Artes Marciales', biome:'town', interior:true, isDojo:true, dojoGuild:'martial',
+    bgKey:'interior_museum', groundY:59, minX:10, maxX:104, left:null, right:null, ambient:'motes',
+    tatami:{ x1:20, x2:72, accent:'#3f7d58' },
+    doors:[ { x:13, target:'west_gate', spawnX:68, label:'Salir: Portal del Poniente' } ],
+    nodes:[],
+    spots:[ { x:46, label:'Tatami', title:'Tatami de Artes Marciales', text:'Aquí se entrena y combate siempre a puño limpio: golpes rápidos, patadas y esquives ágiles.' } ]
+  },
+  dojo_swordsmen: {
+    id:'dojo_swordsmen', name:'Dojo de Espadachines', biome:'town', interior:true, isDojo:true, dojoGuild:'swordsmen',
+    bgKey:'interior_islet_tower', groundY:59, minX:10, maxX:104, left:null, right:null, ambient:'motes',
+    tatami:{ x1:20, x2:72, accent:'#3b6b9c' },
+    doors:[ { x:13, target:'city_craftsmen', spawnX:64, label:'Salir: Calle de los Gremios' } ],
+    nodes:[],
+    spots:[ { x:46, label:'Tatami', title:'Tatami de Esgrima', text:'Sala de práctica de esgrima pura con espada de madera. Precisión, alcance y paradas técnicas.' } ]
+  },
   interior_museum: {
     id:'interior_museum', name:'Museo y Archivo de Nicolás', biome:'town', interior:true, groundY:59, minX:10, maxX:102, left:null, right:null, ambient:'motes',
     doors:[ { x:13, target:'market', spawnX:94, label:'Salir: Mercado de la Fuente' } ],
@@ -663,7 +691,10 @@ const SCENES = {
   },
   city_craftsmen: {
     id:'city_craftsmen', name:'Calle de los Gremios', biome:'town', groundY:59, left:'city_plaza_theater', right:'city_citadel_terrace', ambient:'motes',
-    doors:[ { x:14, target:'city_cistern', spawnX:14, label:'Bajar Escalera: Cisterna Antigua ↓' } ],
+    doors:[
+      { x:14, target:'city_cistern', spawnX:14, label:'Bajar Escalera: Cisterna Antigua ↓' },
+      { x:64, target:'dojo_swordsmen', spawnX:16, label:'Entrar: Dojo de Espadachines' }
+    ],
     nodes:[ { kind:'forage', x:76, pool:['copper_ore','iron_ore','herbs','pine_resin'], label:'Sobras de los Talleres' } ],
     spots:[
       { x:48, label:'Relojero', title:'Gremio de Relojeros', text:'Engranajes de latón y péndulos afinados a mano llenan el escaparate del maestro relojero.' },

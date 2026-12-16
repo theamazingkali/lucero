@@ -27,6 +27,7 @@ function openSqliteDb(dbPath) {
 const bcrypt = require('bcryptjs');
 const logger = require('./logger');
 const whitelist = require('./whitelist.json');
+const { DEFAULT_GUILDS, GUILD_BY_KEY } = require('./guilds');
 
 const BCRYPT_ROUNDS = 10;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -137,6 +138,31 @@ function createDatabase(options = {}) {
     );
   `);
 
+  // Idempotent migration for Duelist Guild columns on existing databases
+  const guildCols = new Set(db.prepare('PRAGMA table_info(guilds)').all().map(c => c.name));
+  if (!guildCols.has('guild_key')) db.exec("ALTER TABLE guilds ADD COLUMN guild_key TEXT");
+  if (!guildCols.has('style')) db.exec("ALTER TABLE guilds ADD COLUMN style TEXT NOT NULL DEFAULT 'orthodox'");
+  if (!guildCols.has('dojo_scene')) db.exec("ALTER TABLE guilds ADD COLUMN dojo_scene TEXT NOT NULL DEFAULT ''");
+  if (!guildCols.has('description')) db.exec("ALTER TABLE guilds ADD COLUMN description TEXT NOT NULL DEFAULT ''");
+  if (!guildCols.has('is_default')) db.exec("ALTER TABLE guilds ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0");
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_guilds_key ON guilds(guild_key) WHERE guild_key IS NOT NULL");
+
+  // Seed the 3 default Duelist Guilds idempotently
+  const seedGuildStmt = db.prepare(`
+    INSERT INTO guilds (name, tag, treasury_gold, created_at, guild_key, style, dojo_scene, description, is_default)
+    VALUES (?, ?, 0, ?, ?, ?, ?, ?, 1)
+    ON CONFLICT(name) DO UPDATE SET
+      guild_key = excluded.guild_key,
+      style = excluded.style,
+      dojo_scene = excluded.dojo_scene,
+      description = excluded.description,
+      is_default = 1
+  `);
+  const seedNow = Date.now();
+  for (const g of DEFAULT_GUILDS) {
+    seedGuildStmt.run(g.name, g.tag, seedNow, g.key, g.style, g.dojoScene, g.description);
+  }
+
   const stmts = {
     getUserByKey: db.prepare('SELECT * FROM users WHERE username_key = ?'),
     getUserById: db.prepare('SELECT * FROM users WHERE id = ?'),
@@ -205,18 +231,27 @@ function createDatabase(options = {}) {
     `),
     getInventory: db.prepare('SELECT item_id, qty, slot FROM inventory WHERE char_id = ? ORDER BY slot ASC'),
 
-    insertGuild: db.prepare('INSERT INTO guilds (name, tag, treasury_gold, created_at) VALUES (?, ?, 0, ?)'),
+    insertGuild: db.prepare("INSERT INTO guilds (name, tag, treasury_gold, created_at, style, is_default) VALUES (?, ?, 0, ?, 'orthodox', 0)"),
     insertGuildMember: db.prepare('INSERT INTO guild_members (guild_id, user_id, rank, joined_at) VALUES (?, ?, ?, ?)'),
+    deleteGuildMemberByUser: db.prepare('DELETE FROM guild_members WHERE user_id = ?'),
+    getGuildByKey: db.prepare(`
+      SELECT guild_id, guild_key, name, tag, style, dojo_scene, description, treasury_gold, is_default
+      FROM guilds WHERE guild_key = ?
+    `),
+    getGuildById: db.prepare(`
+      SELECT guild_id, guild_key, name, tag, style, dojo_scene, description, treasury_gold, is_default
+      FROM guilds WHERE guild_id = ?
+    `),
     getGuildByUser: db.prepare(`
-      SELECT g.guild_id, g.name, g.tag, g.treasury_gold, gm.rank
+      SELECT g.guild_id, g.guild_key, g.name, g.tag, g.style, g.dojo_scene, g.description, g.treasury_gold, g.is_default, gm.rank
       FROM guild_members gm JOIN guilds g ON g.guild_id = gm.guild_id
       WHERE gm.user_id = ?
     `),
     addGuildTreasury: db.prepare('UPDATE guilds SET treasury_gold = treasury_gold + ? WHERE guild_id = ?'),
     listGuilds: db.prepare(`
-      SELECT g.guild_id, g.name, g.tag, g.treasury_gold, COUNT(gm.user_id) AS members
+      SELECT g.guild_id, g.guild_key, g.name, g.tag, g.style, g.dojo_scene, g.description, g.treasury_gold, g.is_default, COUNT(gm.user_id) AS members
       FROM guilds g LEFT JOIN guild_members gm ON gm.guild_id = g.guild_id
-      GROUP BY g.guild_id ORDER BY g.treasury_gold DESC, members DESC LIMIT 50
+      GROUP BY g.guild_id ORDER BY g.is_default DESC, g.guild_id ASC LIMIT 50
     `),
 
     insertEscrow: db.prepare(`
@@ -663,7 +698,26 @@ function createDatabase(options = {}) {
     const info = stmts.insertGuild.run(name, tag, now);
     const guildId = info.lastInsertRowid;
     stmts.insertGuildMember.run(guildId, userId, 'leader', now);
-    return { guild_id: guildId, name, tag, treasury_gold: 0, rank: 'leader' };
+    return { guild_id: guildId, guild_key: null, name, tag, style: 'orthodox', dojo_scene: '', description: '', treasury_gold: 0, is_default: 0, rank: 'leader' };
+  });
+
+  const joinGuildTx = db.transaction((userId, guildKeyOrId) => {
+    if (stmts.hasActiveEscrow.get(userId, userId)) {
+      throw new Error('No puedes cambiar de gremio durante un duelo con apuesta.');
+    }
+    let guild = null;
+    if (typeof guildKeyOrId === 'string' && GUILD_BY_KEY[guildKeyOrId]) {
+      guild = stmts.getGuildByKey.get(guildKeyOrId);
+    } else if (Number.isInteger(Number(guildKeyOrId)) && Number(guildKeyOrId) > 0) {
+      guild = stmts.getGuildById.get(Number(guildKeyOrId));
+    } else if (typeof guildKeyOrId === 'string' && guildKeyOrId.trim()) {
+      guild = stmts.getGuildByKey.get(guildKeyOrId.trim().toLowerCase());
+    }
+    if (!guild) throw new Error('Gremio no encontrado.');
+    const now = Date.now();
+    stmts.deleteGuildMemberByUser.run(userId);
+    stmts.insertGuildMember.run(guild.guild_id, userId, 'member', now);
+    return { ...guild, rank: 'member' };
   });
 
   const depositGuildTreasuryTx = db.transaction((userId, amount) => {
@@ -740,6 +794,7 @@ function createDatabase(options = {}) {
     refundDuelEscrow: (duelId) => refundDuelEscrowTx(duelId),
     recoverOrphanedEscrows: () => recoverOrphanedEscrowsTx(),
     createGuild: (userId, name, tag) => createGuildTx(userId, name, tag),
+    joinGuild: (userId, guildKeyOrId) => joinGuildTx(userId, guildKeyOrId),
     depositGuildTreasury: (userId, amt) => depositGuildTreasuryTx(userId, amt),
     getGuildByUser: (userId) => stmts.getGuildByUser.get(userId),
     listGuilds: () => stmts.listGuilds.all(),

@@ -10,6 +10,7 @@ const logger = require('./src/logger');
 const { createDatabase, hashSessionToken } = require('./src/db');
 const { IpRateLimiter, TokenBucket } = require('./src/ratelimit');
 const { DuelManager } = require('./src/duel');
+const { getGuildStyleSpec, GUILD_BY_KEY } = require('./src/guilds');
 const whitelist = require('./src/whitelist.json');
 
 const PORT = Number(process.env.PORT || 3000);
@@ -283,6 +284,9 @@ function publicPlayer(p) {
     blocking: !!p.blocking,
     guardMoveDir: p.guardMoveDir === -1 ? -1 : 1,
     outfit: p.outfit || 'default',
+    guildKey: p.guildKey || '',
+    guildStyle: p.guildStyle || 'orthodox',
+    guildTag: p.guildTag || '',
   };
 }
 
@@ -426,7 +430,10 @@ const server = http.createServer(async (req, res) => {
     if (!rl.allowed) {
       return sendHttpJson(res, 429, { error: 'Demasiadas consultas.' }, { 'Retry-After': String(rl.retryAfterSec) }, req);
     }
-    return sendHttpJson(res, 200, { ok: true, guilds: db.listGuilds() }, {}, req);
+    const token = extractBearerToken(req, null);
+    const session = token ? db.verifySession(token) : null;
+    const myGuild = session ? (db.getGuildByUser(session.user_id) || null) : null;
+    return sendHttpJson(res, 200, { ok: true, guilds: db.listGuilds(), myGuild }, {}, req);
   }
 
   if (req.method === 'POST' && (pathname === '/api/register' || pathname === '/api/login')) {
@@ -665,7 +672,7 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  if (req.method === 'POST' && (pathname === '/api/guilds/create' || pathname === '/api/guilds/deposit')) {
+  if (req.method === 'POST' && (pathname === '/api/guilds/create' || pathname === '/api/guilds/deposit' || pathname === '/api/guilds/join')) {
     const ip = getClientIp(req);
     const rl = guildRateLimiter.check(ip);
     if (!rl.allowed) {
@@ -696,6 +703,24 @@ const server = http.createServer(async (req, res) => {
       if (pathname === '/api/guilds/deposit') {
         const resTx = db.depositGuildTreasury(session.user_id, body.amount);
         return sendHttpJson(res, 200, { ok: true, ...resTx });
+      }
+      if (pathname === '/api/guilds/join') {
+        const guildKeyOrId = body.guildKey || body.guild_key || body.guildId || body.guild_id;
+        if (!guildKeyOrId) {
+          return sendHttpJson(res, 400, { error: 'Debes indicar el gremio al que deseas unirte.' });
+        }
+        const guild = db.joinGuild(session.user_id, guildKeyOrId);
+        const spec = getGuildStyleSpec(guild.style);
+        for (const pl of players.values()) {
+          if (pl.userId === session.user_id) {
+            pl.guildKey = guild.guild_key || '';
+            pl.guildStyle = spec.style;
+            pl.guildTag = guild.tag || '';
+            pl.guildName = guild.name || '';
+            pl.dirty = true;
+          }
+        }
+        return sendHttpJson(res, 200, { ok: true, guild });
       }
     } catch (err) {
       return sendHttpJson(res, 400, { error: err.message });
@@ -811,6 +836,15 @@ wss.on('connection', (ws, req) => {
         }
       }
 
+      const dbGuild = session ? db.getGuildByUser(session.user_id) : null;
+      const guestSpec = (!dbGuild && typeof msg.guildStyle === 'string' && GUILD_BY_KEY[msg.guildStyle])
+        ? GUILD_BY_KEY[msg.guildStyle]
+        : null;
+      const initStyle = dbGuild ? getGuildStyleSpec(dbGuild.style).style : (guestSpec ? guestSpec.style : 'orthodox');
+      const initGuildKey = dbGuild ? (dbGuild.guild_key || '') : (guestSpec ? guestSpec.key : '');
+      const initGuildTag = dbGuild ? (dbGuild.tag || '') : (guestSpec ? guestSpec.tag : '');
+      const initGuildName = dbGuild ? (dbGuild.name || '') : (guestSpec ? guestSpec.name : '');
+
       me = {
         id,
         ws,
@@ -836,6 +870,10 @@ wss.on('connection', (ws, req) => {
         blocking: false,
         guardMoveDir: 1,
         outfit: sanitizeText(msg.outfit, 24) || 'default',
+        guildKey: initGuildKey,
+        guildStyle: initStyle,
+        guildTag: initGuildTag,
+        guildName: initGuildName,
         lastMoveTs: Date.now(),
         dirty: false,
         lastSnapshotSig: '',
@@ -847,6 +885,7 @@ wss.on('connection', (ws, req) => {
         id,
         username: me.username,
         authenticated: me.authenticated,
+        guild: dbGuild || (guestSpec ? { guild_key: guestSpec.key, name: guestSpec.name, tag: guestSpec.tag, style: guestSpec.style, dojo_scene: guestSpec.dojoScene } : null),
         players: Array.from(players.values()).map(publicPlayer),
       });
       broadcastAll({ type: 'player_join', player: publicPlayer(me) }, id);
@@ -905,7 +944,7 @@ wss.on('connection', (ws, req) => {
       me.guardMoveDir = msg.guardMoveDir === -1 ? -1 : 1;
       if (typeof msg.outfit === 'string') me.outfit = sanitizeText(msg.outfit, 24) || 'default';
 
-      const sig = `${me.sceneId}|${me.character}|${me.x}|${me.y}|${me.facing}|${me.viewMode}|${me.moving}|${me.onGround}|${me.walkFrame}|${me.sprinting}|${me.action}|${me.combatGuard}|${me.blocking}|${me.guardMoveDir}|${me.outfit}`;
+      const sig = `${me.sceneId}|${me.character}|${me.x}|${me.y}|${me.facing}|${me.viewMode}|${me.moving}|${me.onGround}|${me.walkFrame}|${me.sprinting}|${me.action}|${me.combatGuard}|${me.blocking}|${me.guardMoveDir}|${me.outfit}|${me.guildStyle}|${me.guildTag}`;
       if (sig !== me.lastSnapshotSig || sceneChanged) {
         me.lastSnapshotSig = sig;
         me.dirty = true;
@@ -920,6 +959,41 @@ wss.on('connection', (ws, req) => {
 
     if (msg.type === 'duel_accept') {
       duelManager.accept(me, players.get(msg.fromId));
+      return;
+    }
+
+    if (msg.type === 'duel_decline') {
+      duelManager.decline(me, players.get(msg.fromId));
+      return;
+    }
+
+    if (msg.type === 'set_guild_style') {
+      const key = sanitizeText(msg.guildKey || msg.style, 24).toLowerCase();
+      const spec = GUILD_BY_KEY[key];
+      if (!spec) return;
+      if (me.userId) {
+        try {
+          const g = db.joinGuild(me.userId, spec.key);
+          me.guildKey = g.guild_key || spec.key;
+          me.guildStyle = getGuildStyleSpec(g.style).style;
+          me.guildTag = g.tag || spec.tag;
+          me.guildName = g.name || spec.name;
+          me.dirty = true;
+          sendJSON(ws, { type: 'guild_updated', guild: g });
+        } catch (err) {
+          sendJSON(ws, { type: 'duel_error', error: err.message });
+        }
+      } else {
+        me.guildKey = spec.key;
+        me.guildStyle = spec.style;
+        me.guildTag = spec.tag;
+        me.guildName = spec.name;
+        me.dirty = true;
+        sendJSON(ws, {
+          type: 'guild_updated',
+          guild: { guild_key: spec.key, name: spec.name, tag: spec.tag, style: spec.style, dojo_scene: spec.dojoScene },
+        });
+      }
       return;
     }
 

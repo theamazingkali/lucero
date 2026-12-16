@@ -2,22 +2,80 @@
 
 const crypto = require('crypto');
 const logger = require('./logger');
+const { DOJO_SCENES, getGuildStyleSpec, getWeaponModeForScene } = require('./guilds');
 
+/**
+ * Base combat move definitions.
+ * Style modifiers (orthodox / martial / swordsmen) are applied per fighter.
+ */
 const MOVES = {
-  sword: { damage: 14, stamina: 12, range: 18, cooldownMs: 420 },
-  kick:  { damage: 18, stamina: 16, range: 14, cooldownMs: 560 },
-  combo: { damage: 28, stamina: 26, range: 20, cooldownMs: 850 },
-  parry: { damage: 0,  stamina: 10, range: 0,  cooldownMs: 650, windowMs: 280 },
-  dodge: { damage: 0,  stamina: 18, range: 0,  cooldownMs: 600, windowMs: 360 },
-  block: { damage: 0,  stamina: 0,  range: 0,  cooldownMs: 100 },
+  sword:       { damage: 14, stamina: 12, range: 18, cooldownMs: 420, styles: ['orthodox', 'swordsmen'] },
+  heavy_sword: { damage: 22, stamina: 20, range: 21, cooldownMs: 680, styles: ['swordsmen'] },
+  punch:       { damage: 12, stamina: 9,  range: 13, cooldownMs: 320, styles: ['martial'] },
+  kick:        { damage: 17, stamina: 15, range: 15, cooldownMs: 520, styles: ['orthodox', 'martial'] },
+  combo:       { damage: 26, stamina: 24, range: 19, cooldownMs: 820, styles: ['orthodox', 'martial', 'swordsmen'] },
+  parry:       { damage: 0,  stamina: 10, range: 0,  cooldownMs: 650, windowMs: 280, styles: ['orthodox', 'martial', 'swordsmen'] },
+  dodge:       { damage: 0,  stamina: 18, range: 0,  cooldownMs: 560, windowMs: 380, styles: ['orthodox', 'martial', 'swordsmen'] },
+  block:       { damage: 0,  stamina: 0,  range: 0,  cooldownMs: 100, styles: ['orthodox', 'martial', 'swordsmen'] },
+  guard:       { damage: 0,  stamina: 0,  range: 0,  cooldownMs: 0,   styles: ['orthodox', 'martial', 'swordsmen'] },
 };
 
 const MAX_HP = 100;
 const MAX_STAMINA = 100;
-const STAMINA_REGEN_PER_SEC = 18;
+// Stamina recovers specifically in Guard Position (faster when holding guard cleanly, slower while actively blocking)
+const STAMINA_REGEN_GUARD_PER_SEC = 20;
+const STAMINA_REGEN_BLOCK_PER_SEC = 7;
+const STATE_BROADCAST_INTERVAL_MS = 250;
 const PARRY_STUN_MS = 650;
 const DUEL_MAX_DURATION_MS = 180_000; // 3-minute hard cap -> timeout draw + escrow refund
 const MAX_PENDING_INVITES_PER_PLAYER = 5;
+
+function getEffectiveMoveSpec(move, style, weaponMode) {
+  const base = MOVES[move];
+  if (!base) return null;
+  const styleSpec = getGuildStyleSpec(style);
+  if (!base.styles.includes(styleSpec.style)) return null;
+
+  let damage = base.damage;
+  let stamina = base.stamina;
+  let range = base.range;
+  let cooldownMs = base.cooldownMs;
+  let windowMs = base.windowMs || 0;
+
+  if (styleSpec.style === 'martial') {
+    if (move === 'dodge') {
+      stamina = Math.round(stamina * (styleSpec.stats.dodgeStaminaMult || 0.72));
+      cooldownMs = Math.round(cooldownMs * 0.82);
+      windowMs = windowMs + 60;
+    } else if (move === 'kick') {
+      damage = 19;
+      cooldownMs = 470;
+    } else if (move === 'combo') {
+      range = 16;
+      stamina = 22;
+      cooldownMs = 740;
+    } else if (move === 'parry') {
+      windowMs += styleSpec.stats.parryWindowBonusMs || 0;
+    }
+  } else if (styleSpec.style === 'swordsmen') {
+    if (move === 'sword' || move === 'heavy_sword' || move === 'combo') {
+      range += styleSpec.stats.swordRangeBonus || 4;
+    }
+    if (move === 'sword') {
+      damage = 16;
+      cooldownMs = 380;
+    } else if (move === 'parry') {
+      windowMs += styleSpec.stats.parryWindowBonusMs || 80;
+    }
+  }
+
+  // Dojo training with wooden swords deals slightly softer sparring damage (still reaches 0 HP -> kneeling defeat)
+  if (weaponMode === 'wooden_sword' && damage > 0) {
+    damage = Math.max(8, Math.round(damage * 0.85));
+  }
+
+  return { damage, stamina, range, cooldownMs, windowMs };
+}
 
 class DuelManager {
   constructor({ db, broadcastScene, sendJSON }) {
@@ -26,7 +84,7 @@ class DuelManager {
     this.sendJSON = sendJSON;
     this.sessions = new Map();       // duelId -> session
     this.playerToDuel = new Map();   // playerId -> duelId
-    this.pendingInvites = new Map(); // `${fromId}->${targetId}` -> { fromId, targetId, wager, expiresAt }
+    this.pendingInvites = new Map(); // `${fromId}->${targetId}` -> { fromId, targetId, sceneId, wager, isDojo, expiresAt }
   }
 
   get activeCount() {
@@ -51,7 +109,9 @@ class DuelManager {
       return;
     }
 
-    const wager = Math.max(0, Math.min(10000, Math.floor(Number(rawWager) || 0)));
+    const isDojo = DOJO_SCENES.has(fromPlayer.sceneId);
+    // Dojo sparring matches never wager gold
+    const wager = isDojo ? 0 : Math.max(0, Math.min(10000, Math.floor(Number(rawWager) || 0)));
     if (wager > 0) {
       if (!fromPlayer.userId || !targetPlayer.userId) {
         this.sendJSON(fromPlayer.ws, { type: 'duel_error', error: 'Las apuestas requieren cuentas autenticadas.' });
@@ -70,19 +130,57 @@ class DuelManager {
         }
       }
     }
+
+    const fromStyle = getGuildStyleSpec(fromPlayer.guildStyle).style;
     const key = `${fromPlayer.id}->${targetPlayer.id}`;
     this.pendingInvites.set(key, {
       fromId: fromPlayer.id,
       targetId: targetPlayer.id,
       sceneId: fromPlayer.sceneId,
       wager,
+      isDojo,
       expiresAt: Date.now() + 15_000,
     });
     this.sendJSON(targetPlayer.ws, {
       type: 'duel_invite',
       fromId: fromPlayer.id,
       fromName: fromPlayer.username,
+      fromGuildTag: fromPlayer.guildTag || '',
+      fromStyle,
+      isDojo,
       wager,
+    });
+    this.sendJSON(fromPlayer.ws, {
+      type: 'duel_invite_sent',
+      targetId: targetPlayer.id,
+      targetName: targetPlayer.username,
+      isDojo,
+      wager,
+    });
+  }
+
+  decline(targetPlayer, fromPlayer) {
+    if (!targetPlayer) return;
+    const fromId = fromPlayer ? fromPlayer.id : null;
+    if (!fromId) return;
+    const key = `${fromId}->${targetPlayer.id}`;
+    const inv = this.pendingInvites.get(key);
+    if (!inv) return;
+    this.pendingInvites.delete(key);
+
+    if (fromPlayer && fromPlayer.ws) {
+      this.sendJSON(fromPlayer.ws, {
+        type: 'duel_declined',
+        fromId,
+        targetId: targetPlayer.id,
+        targetName: targetPlayer.username,
+      });
+    }
+    this.sendJSON(targetPlayer.ws, {
+      type: 'duel_declined',
+      fromId,
+      targetId: targetPlayer.id,
+      targetName: targetPlayer.username,
     });
   }
 
@@ -100,16 +198,18 @@ class DuelManager {
 
     // Globally unique duel ID for crash-safe persistent escrow ledger
     const duelId = 'd_' + crypto.randomBytes(8).toString('hex');
+    const isDojo = DOJO_SCENES.has(fromPlayer.sceneId);
+    const wager = isDojo ? 0 : inv.wager;
 
     // Atomically lock wager escrow from both accounts in SQLite before starting the duel
     let escrowed = false;
-    if (inv.wager > 0) {
+    if (wager > 0) {
       if (!fromPlayer.userId || !targetPlayer.userId || !this.db) {
         this.sendJSON(targetPlayer.ws, { type: 'duel_error', error: 'Las apuestas requieren cuentas autenticadas.' });
         return;
       }
       try {
-        this.db.lockDuelEscrow(duelId, fromPlayer.userId, targetPlayer.userId, inv.wager);
+        this.db.lockDuelEscrow(duelId, fromPlayer.userId, targetPlayer.userId, wager);
         escrowed = true;
       } catch (err) {
         const msg = { type: 'duel_error', error: err.message || 'Oro insuficiente para cubrir la apuesta.' };
@@ -120,28 +220,41 @@ class DuelManager {
     }
 
     const now = Date.now();
-    const makeFighter = (p) => ({
-      player: p,
-      hp: MAX_HP,
-      stamina: MAX_STAMINA,
-      lastAttackAt: 0,
-      cooldownUntil: 0,
-      parryUntil: 0,
-      dodgeUntil: 0,
-      stunUntil: 0,
-      blocking: false,
-    });
+    const makeFighter = (p) => {
+      const style = getGuildStyleSpec(p.guildStyle).style;
+      const weaponMode = getWeaponModeForScene(style, fromPlayer.sceneId);
+      return {
+        player: p,
+        style,
+        weaponMode,
+        hp: MAX_HP,
+        stamina: MAX_STAMINA,
+        lastAttackAt: 0,
+        cooldownUntil: 0,
+        parryUntil: 0,
+        dodgeUntil: 0,
+        stunUntil: 0,
+        blocking: false,
+        inGuard: true, // Both duelists begin in Guard Position
+      };
+    };
+
+    const f1 = makeFighter(fromPlayer);
+    const f2 = makeFighter(targetPlayer);
 
     const session = {
       id: duelId,
       sceneId: fromPlayer.sceneId,
-      wager: inv.wager,
+      isDojo,
+      wager,
       escrowed,
       startedAt: now,
       lastTickAt: now,
+      lastStateBroadcastAt: now,
+      lastSentStamina: { [fromPlayer.id]: MAX_STAMINA, [targetPlayer.id]: MAX_STAMINA },
       fighters: {
-        [fromPlayer.id]: makeFighter(fromPlayer),
-        [targetPlayer.id]: makeFighter(targetPlayer),
+        [fromPlayer.id]: f1,
+        [targetPlayer.id]: f2,
       },
       order: [fromPlayer.id, targetPlayer.id],
     };
@@ -154,11 +267,36 @@ class DuelManager {
       type: 'duel_start',
       duelId,
       sceneId: session.sceneId,
+      isDojo,
       wager: session.wager,
-      p1: { id: fromPlayer.id, username: fromPlayer.username, hp: MAX_HP, stamina: MAX_STAMINA },
-      p2: { id: targetPlayer.id, username: targetPlayer.username, hp: MAX_HP, stamina: MAX_STAMINA },
+      restoreVitals: { hp: MAX_HP, stamina: MAX_STAMINA, hunger: 100, thirst: 100, energy: 100 },
+      p1: {
+        id: fromPlayer.id,
+        username: fromPlayer.username,
+        guildTag: fromPlayer.guildTag || '',
+        style: f1.style,
+        weaponMode: f1.weaponMode,
+        hp: MAX_HP,
+        stamina: MAX_STAMINA,
+      },
+      p2: {
+        id: targetPlayer.id,
+        username: targetPlayer.username,
+        guildTag: targetPlayer.guildTag || '',
+        style: f2.style,
+        weaponMode: f2.weaponMode,
+        hp: MAX_HP,
+        stamina: MAX_STAMINA,
+      },
     });
-    logger.info('duel_started', { duelId, p1: fromPlayer.username, p2: targetPlayer.username, wager: session.wager, escrowed });
+    logger.info('duel_started', {
+      duelId,
+      p1: fromPlayer.username,
+      p2: targetPlayer.username,
+      isDojo,
+      wager: session.wager,
+      escrowed,
+    });
   }
 
   handleCombatInput(actorPlayer, msg) {
@@ -167,22 +305,31 @@ class DuelManager {
     const session = this.sessions.get(duelId);
     if (!session) return;
 
-    const move = String(msg.move || '').toLowerCase();
-    const spec = MOVES[move];
-    if (!spec) return;
-
     const now = Date.now();
     const atk = session.fighters[actorPlayer.id];
     const oppId = session.order[0] === actorPlayer.id ? session.order[1] : session.order[0];
     const def = session.fighters[oppId];
     if (!atk || !def) return;
 
-    if (now < atk.stunUntil || now < atk.cooldownUntil) return;
+    const move = String(msg.move || '').toLowerCase();
+
+    if (move === 'guard') {
+      atk.inGuard = Boolean(msg.active !== false);
+      if (!atk.inGuard) atk.blocking = false;
+      return;
+    }
 
     if (move === 'block') {
       atk.blocking = Boolean(msg.active !== false);
+      if (atk.blocking) atk.inGuard = true;
       return;
     }
+
+    const spec = getEffectiveMoveSpec(move, atk.style, atk.weaponMode);
+    if (!spec) return;
+
+    if (now < atk.stunUntil || now < atk.cooldownUntil) return;
+
     atk.blocking = false;
 
     if (atk.stamina < spec.stamina) {
@@ -197,7 +344,7 @@ class DuelManager {
       atk.parryUntil = now + spec.windowMs;
       this.broadcastScene(session.sceneId, {
         type: 'duel_hit', duelId, attackerId: actorPlayer.id, defenderId: oppId,
-        move, outcome: 'parry_stance', damage: 0,
+        move, style: atk.style, weaponMode: atk.weaponMode, outcome: 'parry_stance', damage: 0,
         hp: { [actorPlayer.id]: atk.hp, [oppId]: def.hp },
         stamina: { [actorPlayer.id]: Math.round(atk.stamina), [oppId]: Math.round(def.stamina) },
       });
@@ -208,7 +355,7 @@ class DuelManager {
       atk.dodgeUntil = now + spec.windowMs;
       this.broadcastScene(session.sceneId, {
         type: 'duel_hit', duelId, attackerId: actorPlayer.id, defenderId: oppId,
-        move, outcome: 'dodge_stance', damage: 0,
+        move, style: atk.style, weaponMode: atk.weaponMode, outcome: 'dodge_stance', damage: 0,
         hp: { [actorPlayer.id]: atk.hp, [oppId]: def.hp },
         stamina: { [actorPlayer.id]: Math.round(atk.stamina), [oppId]: Math.round(def.stamina) },
       });
@@ -245,6 +392,8 @@ class DuelManager {
       attackerId: actorPlayer.id,
       defenderId: oppId,
       move,
+      style: atk.style,
+      weaponMode: atk.weaponMode,
       outcome,
       damage,
       dist: Math.round(dist * 10) / 10,
@@ -253,7 +402,8 @@ class DuelManager {
     });
 
     if (def.hp <= 0) {
-      this.finishDuel(session, actorPlayer.id, oppId, 'ko');
+      // Non-lethal defeat: defeated duelist falls to their knees
+      this.finishDuel(session, actorPlayer.id, oppId, 'kneel');
     }
   }
 
@@ -268,18 +418,48 @@ class DuelManager {
       }
       const dt = Math.min(0.25, Math.max(0, (now - session.lastTickAt) / 1000));
       session.lastTickAt = now;
-      for (const f of Object.values(session.fighters)) {
-        if (!f.blocking && now >= f.stunUntil) {
-          f.stamina = Math.min(MAX_STAMINA, f.stamina + STAMINA_REGEN_PER_SEC * dt);
+
+      let staminaChanged = false;
+      for (const [fid, f] of Object.entries(session.fighters)) {
+        // Also respect live player.combatGuard if player toggles guard via state sync
+        if (typeof f.player.combatGuard === 'boolean') {
+          f.inGuard = f.player.combatGuard || f.blocking;
+        }
+        // Stamina regenerates ONLY in Guard Position (when not stunned)
+        if (f.inGuard && now >= f.stunUntil) {
+          const rate = f.blocking ? STAMINA_REGEN_BLOCK_PER_SEC : STAMINA_REGEN_GUARD_PER_SEC;
+          f.stamina = Math.min(MAX_STAMINA, f.stamina + rate * dt);
+        }
+        const rounded = Math.round(f.stamina);
+        if (Math.abs(rounded - (session.lastSentStamina[fid] ?? MAX_STAMINA)) >= 1) {
+          staminaChanged = true;
         }
       }
+
       const [id1, id2] = session.order;
       const f1 = session.fighters[id1];
       const f2 = session.fighters[id2];
       if (f1.player.sceneId !== session.sceneId) {
         this.finishDuel(session, id2, id1, 'forfeit_scene');
+        continue;
       } else if (f2.player.sceneId !== session.sceneId) {
         this.finishDuel(session, id1, id2, 'forfeit_scene');
+        continue;
+      }
+
+      if (staminaChanged && now - session.lastStateBroadcastAt >= STATE_BROADCAST_INTERVAL_MS) {
+        session.lastStateBroadcastAt = now;
+        const s1 = Math.round(f1.stamina);
+        const s2 = Math.round(f2.stamina);
+        session.lastSentStamina[id1] = s1;
+        session.lastSentStamina[id2] = s2;
+        this.broadcastScene(session.sceneId, {
+          type: 'duel_state',
+          duelId: session.id,
+          hp: { [id1]: f1.hp, [id2]: f2.hp },
+          stamina: { [id1]: s1, [id2]: s2 },
+          inGuard: { [id1]: f1.inGuard, [id2]: f2.inGuard },
+        });
       }
     }
   }
@@ -322,6 +502,7 @@ class DuelManager {
     this.broadcastScene(session.sceneId, {
       type: 'duel_end',
       duelId: session.id,
+      isDojo: session.isDojo,
       winnerId: null,
       winnerName: '',
       loserId: null,
@@ -376,15 +557,25 @@ class DuelManager {
     this.broadcastScene(session.sceneId, {
       type: 'duel_end',
       duelId: session.id,
+      isDojo: session.isDojo,
       winnerId,
       winnerName: winner ? winner.username : '',
       loserId,
+      loserName: loser ? loser.username : '',
       reason,
       wagerTransferred,
       gold: goldSync,
     });
-    logger.info('duel_ended', { duelId: session.id, winner: winner?.username, reason, wagerTransferred });
+    logger.info('duel_ended', { duelId: session.id, winner: winner?.username, reason, isDojo: session.isDojo, wagerTransferred });
   }
 }
 
-module.exports = { DuelManager, MOVES };
+module.exports = {
+  DuelManager,
+  MOVES,
+  MAX_HP,
+  MAX_STAMINA,
+  STAMINA_REGEN_GUARD_PER_SEC,
+  STAMINA_REGEN_BLOCK_PER_SEC,
+  getEffectiveMoveSpec,
+};

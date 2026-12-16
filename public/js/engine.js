@@ -49,27 +49,33 @@ function ensureSceneNightLoaded(sceneId) {
   return p;
 }
 
+function resolveSceneAssetKey(sceneId) {
+  const sc = (typeof SCENES !== 'undefined' && SCENES[sceneId]) ? SCENES[sceneId] : null;
+  return (sc && sc.bgKey) ? sc.bgKey : sceneId;
+}
+
 function ensureSceneLoaded(sceneId) {
   if (!sceneId || !assetManifest || !assetManifest.assets) return Promise.resolve();
-  const entry = assetManifest.assets[sceneId];
+  const assetKey = resolveSceneAssetKey(sceneId);
+  const entry = assetManifest.assets[assetKey];
   if (!entry) return Promise.resolve();
-  ensureSceneNightLoaded(sceneId);
-  if (images[sceneId] && images[sceneId].complete && images[sceneId].naturalWidth > 0) {
-    touchSceneLru(sceneId);
-    return Promise.resolve(images[sceneId]);
+  ensureSceneNightLoaded(assetKey);
+  if (images[assetKey] && images[assetKey].complete && images[assetKey].naturalWidth > 0) {
+    touchSceneLru(assetKey);
+    return Promise.resolve(images[assetKey]);
   }
-  if (pendingSceneLoads.has(sceneId)) return pendingSceneLoads.get(sceneId);
+  if (pendingSceneLoads.has(assetKey)) return pendingSceneLoads.get(assetKey);
   const p = new Promise((resolve) => {
     const img = new Image();
     img.onload = img.onerror = () => {
-      pendingSceneLoads.delete(sceneId);
-      touchSceneLru(sceneId);
+      pendingSceneLoads.delete(assetKey);
+      touchSceneLru(assetKey);
       resolve(img);
     };
     img.src = entry.url;
-    images[sceneId] = img;
+    images[assetKey] = img;
   });
-  pendingSceneLoads.set(sceneId, p);
+  pendingSceneLoads.set(assetKey, p);
   return p;
 }
 
@@ -135,7 +141,7 @@ const game = {
   clock: 9.0, // 0..24 horas
   weather: 'clear', // 'clear' | 'rain' (lluvia poco común)
   weatherTimer: 60, // segundos reales hasta siguiente chequeo de clima
-  vitals: { hunger: 88, thirst: 88, energy: 95 },
+  vitals: { hunger: 88, thirst: 88, energy: 95, hp: 100, stamina: 100 },
   inv: {
     bamboo_rod: 1, bug_net: 1, pickaxe: 1, field_journal: 1,
     mushroom: 2, herbs: 2, sea_salt: 2, olive_oil: 2, flour: 2, berries: 2, apple: 2, lemon: 2, butter_egg: 1, raw_fish: 1
@@ -176,9 +182,20 @@ const game = {
   shakeTimer: 0,
   shakeMag: 0,
   combatActive: null,
+  guild: {
+    guild_key: 'orthodox',
+    name: 'Gremio Ortodoxo',
+    tag: 'ORT',
+    style: 'orthodox',
+    dojo_scene: 'dojo_orthodox'
+  },
+  guildOpen: false,
+  activeDuel: null,
+  pendingDuelInvite: null,
   trainingDummies: {
-    town_park: { x: 74, recoil: 0, dir: 1, hits: 0, comboTimer: 0 },
-    west_gate: { x: 68, recoil: 0, dir: 1, hits: 0, comboTimer: 0 }
+    dojo_orthodox: { x: 86, recoil: 0, dir: 1, hits: 0, comboTimer: 0 },
+    dojo_martial: { x: 86, recoil: 0, dir: 1, hits: 0, comboTimer: 0 },
+    dojo_swordsmen: { x: 86, recoil: 0, dir: 1, hits: 0, comboTimer: 0 }
   },
   remotes: new Map(),
   selfBubble: null
@@ -1149,24 +1166,17 @@ function drawPixelShadow(ctx, cx, gy, width, isSitting) {
   ctx.fillRect(Math.round(cx - coreW / 2), y0, coreW, 2);
 }
 
-const COMBAT_SPRITE_SCALE = 0.90;
+const COMBAT_SPRITE_SCALE = 1.0;
 function drawCombatCell(ctx, styledImg, col, wx, wy, scGroundY, flip, shiftX, alpha=1.0, shadowRatio=1.0) {
   const cW = 72, cH = 56, cAnchorX = 32, cGroundY = 52;
-  const footX = Math.round(wx * S + shiftX);
-  const footY = Math.round(wy * S);
+  const drawX = Math.round(wx * S - (flip ? (cW - cAnchorX) : cAnchorX) + shiftX);
+  const drawY = Math.round(wy * S - cGroundY - 1);
   const shW = Math.round(18 * shadowRatio);
-  ctx.fillStyle = 'rgba(34, 32, 28, 0.36)';
-  ctx.fillRect(footX - Math.round(shW / 2), scGroundY * S, shW, 2);
-  ctx.save();
-  ctx.translate(footX, footY);
-  ctx.scale(COMBAT_SPRITE_SCALE, COMBAT_SPRITE_SCALE);
+  drawPixelShadow(ctx, wx * S + shiftX, scGroundY * S, shW, false);
   const prevAlpha = ctx.globalAlpha;
   if (alpha < 1.0) ctx.globalAlpha = alpha;
-  const localX = Math.round(-(flip ? (cW - cAnchorX) : cAnchorX));
-  const localY = Math.round(-cGroundY - 1);
-  drawLitCell(ctx, styledImg, col * cW, 0, localX, localY, flip, cW, cH);
+  drawLitCell(ctx, styledImg, col * cW, 0, drawX, drawY, flip, cW, cH);
   ctx.globalAlpha = prevAlpha;
-  ctx.restore();
 }
 
 function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
@@ -1233,6 +1243,17 @@ function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
     const eFrames = Math.max(8, Math.round(img.width / 48));
     col = Math.min(eFrames - 1, Math.floor(prog * eFrames));
   }
+  else if (act === 'kneel_defeat') {
+    if (images[prefix + '_sit_ground_down']) {
+      img = images[prefix + '_sit_ground_down']; row = 0;
+      const nF = Math.max(6, Math.round(img.width / 48));
+      col = Math.min(nF - 1, Math.floor(Math.min(1, prog * 3.0) * nF));
+    } else if (images[prefix + '_sit_ground']) {
+      img = images[prefix + '_sit_ground']; row = 0; col = 0;
+    } else {
+      img = images[prefix + '_life'] || img; row = 0; col = 1;
+    }
+  }
   else if (act && (act.startsWith('sword_') || act.startsWith('kick_')) && images[prefix + '_' + act]) {
     const cImg = images[prefix + '_' + act];
     const cW = 72, cH = 56, cAnchorX = 32, cGroundY = 52;
@@ -1270,10 +1291,11 @@ function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
     }
     else if (state.moving) {
       const isSelfPlayer = (state.isSelf || state === game.player);
+      const fighterStyle = isSelfPlayer ? getActiveGuildStyle() : (state.guildStyle || 'orthodox');
       const isGuardActive = isSelfPlayer
         ? (game.combatGuard || (combatLastTime > 0 && performance.now() - combatLastTime < 4500))
         : !!state.combatGuard;
-      const inGuardWalk = !!images[prefix + '_sword_walk_fwd'] && isGuardActive;
+      const inGuardWalk = (fighterStyle !== 'martial') && !!images[prefix + '_sword_walk_fwd'] && isGuardActive;
       if (inGuardWalk) {
         const gwKey = (state.guardMoveDir < 0) ? (prefix + '_sword_walk_back') : (prefix + '_sword_walk_fwd');
         if (images[gwKey]) {
@@ -1310,7 +1332,8 @@ function drawCharacterSprite(ctx, charKey, wx, wy, scGroundY, state) {
         return;
       }
       const isSelfGuard = (state.isSelf || state === game.player);
-      const inSwordGuard = !!images[prefix + '_sword_idle'] && (
+      const guardStyle = isSelfGuard ? getActiveGuildStyle() : (state.guildStyle || 'orthodox');
+      const inSwordGuard = (guardStyle !== 'martial') && !!images[prefix + '_sword_idle'] && (
         isSelfGuard
           ? (game.combatGuard || (combatLastTime > 0 && performance.now() - combatLastTime < 4500))
           : !!state.combatGuard
@@ -1404,7 +1427,7 @@ function resizeCanvas() {
 
 function isModalBlocking() {
   return !game.entered || game.chatOpen || game.dialogueOpen || game.mapOpen ||
-         game.wheelOpen || game.invOpen || game.questOpen || game.npcOpen || game.cookOpen || game.helpOpen;
+         game.wheelOpen || game.invOpen || game.questOpen || game.npcOpen || game.cookOpen || game.helpOpen || game.guildOpen;
 }
 
 let lastTs = 0, rafId = null, vitalTick = 0;
@@ -1423,6 +1446,23 @@ function update(dt) {
   audio.ambientTick(dt, sc.biome);
 
   // Reloj del día y necesidades vitales (solo cuando estás explorando)
+  if (game.entered) {
+    // Stamina recovers ONLY in Guard Position (local/training); during active duels, server is authoritative
+    if (!game.activeDuel) {
+      const inGuardNow = !!game.combatGuard;
+      if (inGuardNow && game.vitals.stamina < 100) {
+        const rate = game.player.blocking ? 7 : 20;
+        game.vitals.stamina = Math.min(100, game.vitals.stamina + rate * dt);
+      }
+      if (game.vitals.hp < 100 && game.player.action !== 'kneel_defeat') {
+        game.vitals.hp = Math.min(100, game.vitals.hp + 12 * dt);
+      }
+    }
+    if (game.pendingDuelInvite && performance.now() >= game.pendingDuelInvite.expiresAt) {
+      game.pendingDuelInvite = null;
+      if (typeof renderDuelInviteBanner === 'function') renderDuelInviteBanner();
+    }
+  }
   if (game.entered && !isModalBlocking()) {
     game.clock += dt * 0.055; // ~1 día cada 7.3 min (transiciones graduales)
     if (game.clock >= 24) { game.clock -= 24; game.day++; }
@@ -2403,17 +2443,18 @@ function buildNativeNightBlendCanvas(sceneId, baseImg, nightImg, mode) {
 }
 
 function getSceneVariantByMode(sceneId, mode) {
-  const baseImg = images[sceneId];
+  const assetKey = resolveSceneAssetKey(sceneId);
+  const baseImg = images[assetKey];
   if (!baseImg) return null;
   if (mode === 'noon') return baseImg;
-  const nightImg = getNativeNightImage(sceneId);
+  const nightImg = getNativeNightImage(assetKey);
   if (nightImg && mode === 'night') return nightImg;
-  const key = sceneId + '__' + mode + (nightImg ? '__nat' : '');
+  const key = assetKey + '__' + mode + (nightImg ? '__nat' : '');
   if (!sceneVariantCache.has(key)) {
     if (nightImg && (mode === 'dusk' || mode === 'predawn' || mode === 'sunset' || mode === 'evening' || mode === 'dawn')) {
-      sceneVariantCache.set(key, buildNativeNightBlendCanvas(sceneId, baseImg, nightImg, mode));
+      sceneVariantCache.set(key, buildNativeNightBlendCanvas(assetKey, baseImg, nightImg, mode));
     } else {
-      sceneVariantCache.set(key, buildSceneVariantCanvas(sceneId, baseImg, mode, false));
+      sceneVariantCache.set(key, buildSceneVariantCanvas(assetKey, baseImg, mode, false));
     }
   }
   return sceneVariantCache.get(key);
@@ -2448,6 +2489,27 @@ function draw() {
   if (lightState.isRain && lightState.nightFactor > 0.04) {
     ctx.fillStyle = `rgba(14, 24, 52, ${(lightState.nightFactor * 0.40).toFixed(3)})`;
     ctx.fillRect(0, 0, CW, CH);
+  }
+
+  // 1b. Tatami de combate en los Dojos de gremio (pixel-art nativo)
+  if (sc && sc.tatami) {
+    const t = sc.tatami;
+    const x1 = Math.round(t.x1 * S);
+    const x2 = Math.round(t.x2 * S);
+    const ty = Math.round(sc.groundY * S - 2);
+    const tw = Math.max(16, x2 - x1);
+    ctx.fillStyle = '#3b2616';
+    ctx.fillRect(x1 - 2, ty - 1, tw + 4, 8);
+    ctx.fillStyle = t.accent || '#b85c38';
+    ctx.fillRect(x1 - 1, ty, tw + 2, 6);
+    ctx.fillStyle = '#d8c593';
+    ctx.fillRect(x1 + 1, ty + 1, tw - 2, 4);
+    ctx.fillStyle = '#c4ae79';
+    for (let tx = x1 + 9; tx < x2 - 4; tx += 12) {
+      ctx.fillRect(tx, ty + 1, 1, 4);
+    }
+    ctx.fillStyle = t.accent || '#b85c38';
+    ctx.fillRect(Math.round((x1 + x2) / 2), ty + 1, 2, 4);
   }
 
   // 2. Solo props físicos asentados en el suelo a escala nativa 1:1 (sin mixels)
@@ -2781,15 +2843,23 @@ function formatClock(c) {
 }
 
 function updateHUD() {
+  const hpBar = document.getElementById('barHp');
+  const stBar = document.getElementById('barStamina');
   const hBar = document.getElementById('barHunger');
   const tBar = document.getElementById('barThirst');
   const eBar = document.getElementById('barEnergy');
+  if (hpBar) hpBar.style.width = Math.round(game.vitals.hp ?? 100) + '%';
+  if (stBar) stBar.style.width = Math.round(game.vitals.stamina ?? 100) + '%';
   if (hBar) hBar.style.width = Math.round(game.vitals.hunger) + '%';
   if (tBar) tBar.style.width = Math.round(game.vitals.thirst) + '%';
   if (eBar) eBar.style.width = Math.round(game.vitals.energy) + '%';
+  const thp = document.getElementById('trackHp'); if (thp) thp.classList.toggle('is-low', (game.vitals.hp ?? 100) < 25);
+  const tst = document.getElementById('trackStamina'); if (tst) tst.classList.toggle('is-low', (game.vitals.stamina ?? 100) < 20);
   const th = document.getElementById('trackHunger'); if (th) th.classList.toggle('is-low', game.vitals.hunger < 25);
   const tt = document.getElementById('trackThirst'); if (tt) tt.classList.toggle('is-low', game.vitals.thirst < 25);
   const te = document.getElementById('trackEnergy'); if (te) te.classList.toggle('is-low', game.vitals.energy < 25);
+  const gb = document.getElementById('hudGuildBadge');
+  if (gb) gb.textContent = (game.guild && game.guild.tag) ? game.guild.tag : 'ORT';
 
   const gEl = document.getElementById('hudGold');
   if (gEl) gEl.textContent = `${game.gold}`;
@@ -2971,9 +3041,21 @@ function toggleSwordGuardUI() {
     game.keys.block = false;
     game.player.blocking = false;
   }
+  if (game.activeDuel) {
+    net.sendCombatInput('guard', { active: game.combatGuard });
+  }
+  net.syncState(true);
   audio.init();
-  if (audio.guardDraw) audio.guardDraw(game.combatGuard);
-  showFloatingNotice(game.combatGuard ? 'Guardia con espada activada.' : 'Espada envainada.');
+  const style = getActiveGuildStyle();
+  const weapon = getActiveWeaponMode(game.sceneId);
+  if (style !== 'martial' && audio.guardDraw) audio.guardDraw(game.combatGuard);
+  const onMsg = style === 'martial'
+    ? 'Guardia marcial (puño limpio · recupera stamina).'
+    : (weapon === 'wooden_sword'
+      ? 'Guardia con espada de madera (Dojo · recupera stamina).'
+      : 'Guardia con espada activada (recupera stamina).');
+  const offMsg = style === 'martial' ? 'Guardia marcial bajada.' : 'Espada envainada.';
+  showFloatingNotice(game.combatGuard ? onMsg : offMsg);
   syncCombatUI();
 }
 
@@ -3000,6 +3082,35 @@ function syncCombatUI() {
   if (mobTog) mobTog.classList.toggle('is-active', inGuard);
   if (mobLbl) mobLbl.textContent = inGuard ? 'Envainar' : 'Combate';
 
+  const style = getActiveGuildStyle();
+  const weapon = getActiveWeaponMode(game.sceneId);
+  const mJ = document.getElementById('ctxMoveJ');
+  const mK = document.getElementById('ctxMoveK');
+  const mL = document.getElementById('ctxMoveL');
+  const gBadge = document.getElementById('ctxGuardBadge');
+  const gExit = document.getElementById('ctxGuardExit');
+  if (mJ && mK && mL) {
+    if (style === 'martial') {
+      mJ.textContent = 'Puño'; mK.textContent = 'Patada'; mL.textContent = 'Combo';
+    } else if (style === 'swordsmen') {
+      mJ.textContent = 'Estocada'; mK.textContent = 'Corte Pesado'; mL.textContent = 'Combo Hoja';
+    } else {
+      mJ.textContent = 'Espada'; mK.textContent = 'Patada'; mL.textContent = 'Combo';
+    }
+  }
+  if (gBadge) {
+    gBadge.textContent = style === 'martial'
+      ? '🥋 PUÑO LIMPIO'
+      : (weapon === 'wooden_sword' ? '🪵 ESPADA MADERA' : '⚔ GUARDIA');
+  }
+  if (gExit) gExit.textContent = style === 'martial' ? 'Bajar Guardia' : 'Envainar';
+
+  const canDuelNear = !game.activeDuel && !!findNearestDuelTarget();
+  const btnDuelExp = document.getElementById('btnCtxDuel');
+  const btnDuelCom = document.getElementById('btnCtxDuelCombat');
+  if (btnDuelExp) btnDuelExp.classList.toggle('hidden', !canDuelNear);
+  if (btnDuelCom) btnDuelCom.classList.toggle('hidden', !canDuelNear);
+
   const mobSpr = document.getElementById('mobBtnSprint');
   if (mobSpr) mobSpr.classList.toggle('is-active', !!game.mobileSprintToggle);
 }
@@ -3014,6 +3125,7 @@ function closeAllModals() {
   if (game.cookOpen) closeCookingModal();
   if (game.wardrobeOpen) closeWardrobeModal();
   if (game.helpOpen) { game.helpOpen = false; const el = document.getElementById('helpOverlay'); if (el) el.classList.add('hidden'); }
+  if (game.guildOpen) { game.guildOpen = false; const el = document.getElementById('guildOverlay'); if (el) el.classList.add('hidden'); }
   const eb = document.getElementById('emoteQuickBar');
   if (eb && !eb.classList.contains('hidden')) eb.classList.add('hidden');
   syncCombatUI();
@@ -3840,7 +3952,7 @@ function renderMap() {
   const passOrder = ['pass_gorge','pass_hotspring','pass_hermitage','pass_skybridge','pass_crystal_mine'];
   const cityOrder = ['city_canal','city_plaza_theater','city_craftsmen','city_citadel_terrace','city_library','city_cistern'];
   const depthOrder = ['west_valley_road','market_bazaar_lane','windmill_hill','ruins_sanctum','sea_grotto','waterfall_cavern','hollow_heart'];
-  const interiorOrder = ['interior_tavern','interior_shop','interior_fishmarket','interior_workshop','interior_bakery','interior_tailor','interior_station','interior_museum','interior_lighthouse','interior_cabin','interior_herbalist','interior_islet_tower','interior_observatory','interior_theater'];
+  const interiorOrder = ['interior_tavern','interior_shop','interior_fishmarket','interior_workshop','interior_bakery','interior_tailor','interior_station','interior_museum','interior_lighthouse','interior_cabin','interior_herbalist','interior_islet_tower','interior_observatory','interior_theater', 'dojo_orthodox', 'dojo_martial', 'dojo_swordsmen'];
 
   function makeRow(ids, title, cols=5) {
     let html = `<div><div class="pixel-font text-[11px] font-semibold uppercase tracking-wider text-[#5c3e26] mb-1">${title}</div><div class="grid gap-1" style="grid-template-columns: repeat(${cols}, minmax(0, 1fr));">`;
@@ -3970,6 +4082,18 @@ function toggleEmoteBar() {
 }
 
 function triggerParry(fromPerfectDeflect=false) {
+  if (!fromPerfectDeflect) {
+    if ((game.vitals.stamina ?? 100) < 10) {
+      showFloatingNotice('¡Sin stamina para parry! Recupera en guardia [G].');
+      return;
+    }
+    if (!game.activeDuel) {
+      game.vitals.stamina = Math.max(0, (game.vitals.stamina ?? 100) - 10);
+      updateHUD();
+    } else {
+      net.sendCombatInput('parry');
+    }
+  }
   const prefix = (game.character || 'hero');
 
   const p = game.player;
@@ -4057,35 +4181,314 @@ function triggerBackdash() {
   p.viewMode = 'side';
   p.iFrames = 0.26;
   p.backdashCd = 0.44;
+  const dodgeCost = (getActiveGuildStyle() === 'martial') ? 13 : 18;
+  if ((game.vitals.stamina ?? 100) < dodgeCost) {
+    showFloatingNotice('¡Sin stamina para esquivar! Recupera en guardia [G].');
+    return;
+  }
+  if (!game.activeDuel) {
+    game.vitals.stamina = Math.max(0, (game.vitals.stamina ?? 100) - dodgeCost);
+    updateHUD();
+  } else {
+    net.sendCombatInput('dodge');
+  }
   playPlayerAction('sword_backdash', 0.42);
   game.combatActive = { moveId: 'sword_backdash', isBackdash: true, dashTotal: 17.5, dashRem: 17.5, takeoffFired: false, landedFired: false };
   audio.init();
   if (audio.backdash) audio.backdash();
 }
 
-function triggerCombatMove(kind) {
-  const prefix = (game.character || 'hero');
+const CLIENT_GUILDS = [
+  {
+    guild_key: 'orthodox',
+    name: 'Gremio Ortodoxo',
+    tag: 'ORT',
+    style: 'orthodox',
+    dojo_scene: 'dojo_orthodox',
+    dojoName: 'Dojo Ortodoxo (Parque de la Glorieta)',
+    weaponNote: 'Espada de madera en dojo · Acero fuera',
+    description: 'Estilo equilibrado de espada, patadas y combos mixtos.',
+  },
+  {
+    guild_key: 'martial',
+    name: 'Gremio de Artes Marciales',
+    tag: 'MAR',
+    style: 'martial',
+    dojo_scene: 'dojo_martial',
+    dojoName: 'Dojo de Artes Marciales (Portal del Poniente)',
+    weaponNote: 'Siempre a puño limpio (nunca usa espada)',
+    description: 'Puños rápidos, patadas, esquives ágiles y mayor movilidad.',
+  },
+  {
+    guild_key: 'swordsmen',
+    name: 'Gremio de Espadachines',
+    tag: 'ESP',
+    style: 'swordsmen',
+    dojo_scene: 'dojo_swordsmen',
+    dojoName: 'Dojo de Espadachines (Calle de los Gremios)',
+    weaponNote: 'Espada de madera en dojo · Acero fuera',
+    description: 'Esgrima pura de precisión: cortes pesados, alcance extendido y paradas técnicas.',
+  },
+];
 
-  const now = performance.now();
-  const isBusy = game.player.action && (game.player.action.startsWith('sword_') || game.player.action.startsWith('kick_'));
-  if (isBusy && game.player.actionDur > 0) {
-    const prog = 1 - (game.player.actionTimer / game.player.actionDur);
-    if (prog < 0.50) return; // espera al impacto tras el telegrafiado antes de encadenar
-  }
-  if (now - combatLastTime > 1500) { combatSwordIdx = 0; combatKickIdx = 0; combatMixedIdx = 0; }
-  combatLastTime = now;
-  let moveId;
-  if (kind === 'sword') {
-    moveId = COMBAT_SWORD_SEQ[combatSwordIdx % COMBAT_SWORD_SEQ.length];
-    combatSwordIdx++;
-  } else if (kind === 'kick') {
-    moveId = COMBAT_KICK_SEQ[combatKickIdx % COMBAT_KICK_SEQ.length];
-    combatKickIdx++;
+function getActiveGuildStyle() {
+  return (game.guild && game.guild.style) ? game.guild.style : 'orthodox';
+}
+
+function getActiveWeaponMode(sceneId) {
+  const style = getActiveGuildStyle();
+  if (style === 'martial') return 'bare_hands';
+  const sc = SCENES[sceneId || game.sceneId];
+  if (sc && sc.isDojo) return 'wooden_sword';
+  return 'steel_sword';
+}
+
+function applyMyGuild(g, silent = false) {
+  if (!g) return;
+  const fallback = CLIENT_GUILDS.find(x => x.guild_key === g.guild_key || x.style === g.style) || CLIENT_GUILDS[0];
+  game.guild = {
+    guild_key: g.guild_key || fallback.guild_key,
+    name: g.name || fallback.name,
+    tag: g.tag || fallback.tag,
+    style: g.style || fallback.style,
+    dojo_scene: g.dojo_scene || fallback.dojo_scene,
+  };
+  try { localStorage.setItem('alteva_guild_key', game.guild.guild_key); } catch {}
+  updateHUD();
+  if (game.guildOpen) renderGuildModal();
+  if (!silent) showFloatingNotice(`Gremio activo: ${game.guild.name} [${game.guild.tag}]`);
+}
+
+function toggleGuildModal(force) {
+  const want = (typeof force === 'boolean') ? force : !game.guildOpen;
+  if (want) closeAllModals();
+  game.guildOpen = want;
+  const el = document.getElementById('guildOverlay');
+  if (el) el.classList.toggle('hidden', !want);
+  if (want) {
+    renderGuildModal();
+    audio.mapOpen();
   } else {
-    moveId = COMBAT_MIXED_SEQ[combatMixedIdx % COMBAT_MIXED_SEQ.length];
-    combatMixedIdx++;
+    audio.mapClose();
   }
-  const dur = moveId.startsWith('kick_') ? 0.60
+}
+
+function renderGuildModal() {
+  const curEl = document.getElementById('guildCurrentBanner');
+  const listEl = document.getElementById('guildList');
+  if (!listEl) return;
+  const activeKey = (game.guild && game.guild.guild_key) || 'orthodox';
+  const cur = CLIENT_GUILDS.find(x => x.guild_key === activeKey) || CLIENT_GUILDS[0];
+  if (curEl) {
+    curEl.innerHTML = `<b>Gremio actual:</b> ${cur.name} <span class="font-bold text-[#7a3318]">[${cur.tag}]</span> · <span class="text-[#6b4e34]">${cur.weaponNote}</span>`;
+  }
+  listEl.innerHTML = '';
+  for (const g of CLIENT_GUILDS) {
+    const isCur = g.guild_key === activeKey;
+    const card = document.createElement('div');
+    card.className = 'p-3 border-2 ' + (isCur ? 'bg-[#fbf1da] border-[#b84e24]' : 'bg-[#f4e7cb] border-[#c5a876]');
+    card.innerHTML = `
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="text-sm font-bold text-[#2c1a0e]">${g.name} <span class="text-xs text-[#8f381c]">[${g.tag}]</span></div>
+          <div class="text-[11px] text-[#5a3820] mt-0.5">${g.description}</div>
+          <div class="text-[10px] text-[#7a5031] mt-1"><b>Dojo:</b> ${g.dojoName} · <b>Arma:</b> ${g.weaponNote}</div>
+        </div>
+        <button type="button" data-join-guild="${g.guild_key}" class="pixel-btn ${isCur ? '' : 'pixel-btn-primary'} px-2.5 py-1.5 text-[11px] font-bold shrink-0" ${isCur ? 'disabled' : ''}>
+          ${isCur ? 'Activo ✓' : 'Unirse'}
+        </button>
+      </div>
+    `;
+    const btn = card.querySelector('[data-join-guild]');
+    if (btn && !isCur) {
+      btn.addEventListener('click', () => joinDuelistGuild(g.guild_key));
+    }
+    listEl.appendChild(card);
+  }
+}
+
+async function joinDuelistGuild(guildKey) {
+  const spec = CLIENT_GUILDS.find(x => x.guild_key === guildKey);
+  if (!spec) return;
+  if (game.activeDuel) {
+    showFloatingNotice('No puedes cambiar de gremio durante un duelo.');
+    return;
+  }
+  if (game.authToken) {
+    try {
+      const r = await fetch('/api/guilds/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + game.authToken },
+        body: JSON.stringify({ guildKey }),
+      });
+      const data = await r.json();
+      if (!r.ok || !data.ok) {
+        showFloatingNotice(data.error || 'No se pudo cambiar de gremio.');
+        return;
+      }
+      applyMyGuild(data.guild, false);
+      return;
+    } catch {}
+  }
+  if (net.connected) {
+    net.sendSetGuildStyle(guildKey);
+  }
+  applyMyGuild(spec, false);
+}
+
+function findNearestDuelTarget() {
+  if (!net.connected || !game.remotes || game.remotes.size === 0) return null;
+  let best = null, bestDist = 28;
+  for (const r of game.remotes.values()) {
+    if (r.sceneId !== game.sceneId) continue;
+    const d = Math.abs((r.x || 0) - game.player.x);
+    if (d <= bestDist) { bestDist = d; best = r; }
+  }
+  return best;
+}
+
+function challengeNearestPlayer() {
+  if (game.activeDuel) {
+    showFloatingNotice('Ya estás en un duelo activo.');
+    return;
+  }
+  const target = findNearestDuelTarget();
+  if (!target) {
+    showFloatingNotice('Acércate a otro jugador para retarlo a duelo.');
+    return;
+  }
+  net.sendDuelInvite(target.id, 0);
+}
+
+function renderDuelInviteBanner() {
+  const banner = document.getElementById('duelInviteBanner');
+  const txt = document.getElementById('duelInviteText');
+  if (!banner || !txt) return;
+  const inv = game.pendingDuelInvite;
+  if (!inv || performance.now() >= inv.expiresAt) {
+    banner.classList.add('hidden');
+    return;
+  }
+  const tag = inv.fromGuildTag ? `[${inv.fromGuildTag}] ` : '';
+  const kind = inv.isDojo ? 'duelo de entrenamiento (tatami)' : (inv.wager > 0 ? `duelo (${inv.wager} oro)` : 'duelo amistoso');
+  txt.textContent = `⚔ ${tag}${inv.fromName} te reta a un ${kind}`;
+  banner.classList.remove('hidden');
+}
+
+function renderDuelHud() {
+  const hud = document.getElementById('duelHud');
+  if (!hud) return;
+  const d = game.activeDuel;
+  if (!d) { hud.classList.add('hidden'); return; }
+  hud.classList.remove('hidden');
+  const p1 = d.p1 || {}, p2 = d.p2 || {};
+  const hp1 = Math.max(0, Math.min(100, Math.round((d.hp && d.hp[p1.id] != null) ? d.hp[p1.id] : (p1.hp ?? 100))));
+  const hp2 = Math.max(0, Math.min(100, Math.round((d.hp && d.hp[p2.id] != null) ? d.hp[p2.id] : (p2.hp ?? 100))));
+  const st1 = Math.max(0, Math.min(100, Math.round((d.stamina && d.stamina[p1.id] != null) ? d.stamina[p1.id] : (p1.stamina ?? 100))));
+  const st2 = Math.max(0, Math.min(100, Math.round((d.stamina && d.stamina[p2.id] != null) ? d.stamina[p2.id] : (p2.stamina ?? 100))));
+  const setTxt = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  const setW = (id, v) => { const e = document.getElementById(id); if (e) e.style.width = v + '%'; };
+  setTxt('duelP1Name', `${p1.guildTag ? '[' + p1.guildTag + '] ' : ''}${p1.username || 'P1'}`);
+  setTxt('duelP2Name', `${p2.guildTag ? '[' + p2.guildTag + '] ' : ''}${p2.username || 'P2'}`);
+  setTxt('duelP1HpTxt', hp1 + ' HP');
+  setTxt('duelP2HpTxt', hp2 + ' HP');
+  setW('duelP1HpBar', hp1);
+  setW('duelP2HpBar', hp2);
+  setW('duelP1StamBar', st1);
+  setW('duelP2StamBar', st2);
+  setTxt('duelModeBadge', d.isDojo ? 'TATAMI' : (d.wager > 0 ? `${d.wager}g` : 'DUELO'));
+}
+
+function triggerCombatMove(kind) {
+  const p = game.player;
+  const now = performance.now();
+  // STRICT lock: never start a new attack until the previous attack animation has completely finished!
+  const isBusy = p.action && (
+    p.action.startsWith('sword_') ||
+    p.action.startsWith('kick_') ||
+    p.action.startsWith('martial_') ||
+    p.action === 'fist' ||
+    p.action === 'kneel_defeat'
+  );
+  if (isBusy && p.actionTimer > 0) return;
+
+  const style = getActiveGuildStyle();
+  if (now - combatLastTime > 1500) { combatSwordIdx = 0; combatKickIdx = 0; combatMixedIdx = 0; }
+
+  let moveId, serverMove, stamCost;
+  if (style === 'martial') {
+    // Bare-handed martial arts ONLY: never sword animations
+    if (kind === 'sword') {
+      moveId = 'fist';
+      serverMove = 'punch';
+      stamCost = 9;
+    } else if (kind === 'kick') {
+      moveId = COMBAT_KICK_SEQ[combatKickIdx % COMBAT_KICK_SEQ.length];
+      combatKickIdx++;
+      serverMove = 'kick';
+      stamCost = 15;
+    } else {
+      const mSeq = ['kick_front', 'fist', 'kick_spin'];
+      moveId = mSeq[combatMixedIdx % mSeq.length];
+      combatMixedIdx++;
+      serverMove = 'combo';
+      stamCost = 22;
+    }
+  } else if (style === 'swordsmen') {
+    // Pure swordsmanship: no kicks
+    if (kind === 'sword') {
+      const sFast = ['sword_thrust', 'sword_uppercut'];
+      moveId = sFast[combatSwordIdx % sFast.length];
+      combatSwordIdx++;
+      serverMove = 'sword';
+      stamCost = 12;
+    } else if (kind === 'kick') {
+      const sHeavy = ['sword_overhead', 'sword_spin'];
+      moveId = sHeavy[combatKickIdx % sHeavy.length];
+      combatKickIdx++;
+      serverMove = 'heavy_sword';
+      stamCost = 20;
+    } else {
+      moveId = COMBAT_SWORD_SEQ[combatMixedIdx % COMBAT_SWORD_SEQ.length];
+      combatMixedIdx++;
+      serverMove = 'combo';
+      stamCost = 24;
+    }
+  } else {
+    // Orthodox: existing balanced sword + kick + mixed style
+    if (kind === 'sword') {
+      moveId = COMBAT_SWORD_SEQ[combatSwordIdx % COMBAT_SWORD_SEQ.length];
+      combatSwordIdx++;
+      serverMove = 'sword';
+      stamCost = 12;
+    } else if (kind === 'kick') {
+      moveId = COMBAT_KICK_SEQ[combatKickIdx % COMBAT_KICK_SEQ.length];
+      combatKickIdx++;
+      serverMove = 'kick';
+      stamCost = 15;
+    } else {
+      moveId = COMBAT_MIXED_SEQ[combatMixedIdx % COMBAT_MIXED_SEQ.length];
+      combatMixedIdx++;
+      serverMove = 'combo';
+      stamCost = 24;
+    }
+  }
+
+  if ((game.vitals.stamina ?? 100) < stamCost) {
+    showFloatingNotice('¡Sin stamina! Mantén la guardia [G] para recuperar.');
+    return;
+  }
+
+  combatLastTime = now;
+  if (!game.activeDuel) {
+    game.vitals.stamina = Math.max(0, (game.vitals.stamina ?? 100) - stamCost);
+    updateHUD();
+  } else {
+    net.sendCombatInput(serverMove);
+  }
+
+  const dur = moveId === 'fist' ? 0.36
+    : moveId.startsWith('kick_') ? 0.60
     : (moveId === 'sword_overhead' || moveId === 'sword_spin') ? 0.62
     : 0.56;
   playPlayerAction(moveId, dur);
@@ -4143,6 +4546,8 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (k === 'm') { e.preventDefault(); toggleMap(); return; }
+  if (k === 'u' && !e.repeat) { e.preventDefault(); toggleGuildModal(); return; }
+  if (k === 'b' && !e.repeat && !isModalBlocking()) { e.preventDefault(); challengeNearestPlayer(); return; }
   if (k === 'c' && !isModalBlocking()) { swapCharacter(); return; }
   if (k === 'n') { audio.init(); audio.muted = !audio.muted; showFloatingNotice(audio.muted ? 'Audio silenciado' : 'Audio activado'); return; }
   if (k === 'shift') {
@@ -4311,10 +4716,25 @@ document.getElementById('btnHudMute').addEventListener('click', () => {
 
   // New HUD buttons
   document.getElementById('btnHudEmotes')?.addEventListener('click', () => { audio.init(); toggleEmoteBar(); });
+  document.getElementById('btnHudGuild')?.addEventListener('click', () => { audio.init(); toggleGuildModal(); });
+  document.getElementById('btnCloseGuild')?.addEventListener('click', () => toggleGuildModal(false));
+  document.getElementById('btnAcceptDuel')?.addEventListener('click', () => {
+    if (game.pendingDuelInvite) net.sendDuelAccept(game.pendingDuelInvite.fromId);
+  });
+  document.getElementById('btnDeclineDuel')?.addEventListener('click', () => {
+    if (game.pendingDuelInvite) net.sendDuelDecline(game.pendingDuelInvite.fromId);
+  });
   document.getElementById('btnHudGuard')?.addEventListener('click', () => { audio.init(); toggleSwordGuardUI(); });
   document.getElementById('btnHudChat')?.addEventListener('click', () => { audio.init(); openChat(); });
   document.getElementById('btnHudHelp')?.addEventListener('click', () => { audio.init(); toggleHelpModal(); });
   document.getElementById('btnCloseHelp')?.addEventListener('click', () => toggleHelpModal(false));
+  try {
+    const savedG = localStorage.getItem('alteva_guild_key');
+    if (savedG) {
+      const found = CLIENT_GUILDS.find(x => x.guild_key === savedG);
+      if (found) applyMyGuild(found, true);
+    }
+  } catch {}
 
   // Touch preference segmented control inside Help modal
   document.querySelectorAll('[data-touch-pref]').forEach(btn => {
@@ -4336,6 +4756,8 @@ document.getElementById('btnHudMute').addEventListener('click', () => {
       audio.init();
       const act = btn.dataset.ctx;
       if (act === 'guard') toggleSwordGuardUI();
+      else if (act === 'guild') toggleGuildModal();
+      else if (act === 'duel') challengeNearestPlayer();
       else if (act === 'emotes') toggleEmoteBar();
       else if (act === 'swap') swapCharacter();
       else if (act === 'help') toggleHelpModal();
