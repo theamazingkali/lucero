@@ -1959,28 +1959,28 @@
       "bytes": 361
     },
     "dojo_garden_walk": {
-      "url": "/assets/scenes/dojo_garden_walk.5fc635cd.png?v=4",
+      "url": "/assets/scenes/dojo_garden_walk.647c1508.png?v=4",
       "category": "scenes",
-      "hash": "5fc635cd",
-      "bytes": 32077
+      "hash": "647c1508",
+      "bytes": 27786
     },
     "dojo_garden_walk_night": {
-      "url": "/assets/scenes/dojo_garden_walk_night.ea1ff101.png?v=4",
+      "url": "/assets/scenes/dojo_garden_walk_night.259b5657.png?v=4",
       "category": "scenes",
-      "hash": "ea1ff101",
-      "bytes": 32584
+      "hash": "259b5657",
+      "bytes": 27759
     },
     "dojo_plaza_lane": {
-      "url": "/assets/scenes/dojo_plaza_lane.cace1c11.png?v=4",
+      "url": "/assets/scenes/dojo_plaza_lane.e17511cc.png?v=4",
       "category": "scenes",
-      "hash": "cace1c11",
-      "bytes": 35521
+      "hash": "e17511cc",
+      "bytes": 35722
     },
     "dojo_plaza_lane_night": {
-      "url": "/assets/scenes/dojo_plaza_lane_night.d02765bb.png?v=4",
+      "url": "/assets/scenes/dojo_plaza_lane_night.f2f62931.png?v=4",
       "category": "scenes",
-      "hash": "d02765bb",
-      "bytes": 33574
+      "hash": "f2f62931",
+      "bytes": 35914
     }
   },
   "scenes": [
