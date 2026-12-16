@@ -1487,10 +1487,9 @@
       "bytes": 19605
     },
     "moss_shrine": {
-      "url": "/assets/scenes/moss_shrine.d314b8cb.png?v=4",
+      "url": "/assets/scenes/moss_shrine.5d626ac7.png",
       "category": "scenes",
-      "hash": "d314b8cb",
-      "bytes": 16079
+      "bytes": 52210
     },
     "observatory": {
       "url": "/assets/scenes/observatory.640ed280.png?v=4",
@@ -1883,9 +1882,9 @@
       "bytes": 30979
     },
     "moss_shrine_night": {
-      "url": "/assets/scenes/moss_shrine_night.9cfa6eaf.png",
+      "url": "/assets/scenes/moss_shrine_night.75ab46a4.png",
       "category": "scenes",
-      "bytes": 36538
+      "bytes": 50627
     },
     "observatory_night": {
       "url": "/assets/scenes/observatory_night.317a7ebf.png",
