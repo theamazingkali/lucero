@@ -1206,16 +1206,16 @@
       "bytes": 52573
     },
     "city_canal": {
-      "url": "/assets/scenes/city_canal.bfc25f57.png?v=4",
+      "url": "/assets/scenes/city_canal.df265a15.png?v=4",
       "category": "scenes",
-      "hash": "bfc25f57",
-      "bytes": 14311
+      "hash": "df265a15",
+      "bytes": 14017
     },
     "city_canal_night": {
-      "url": "/assets/scenes/city_canal_night.be9c28d0.png?v=4",
+      "url": "/assets/scenes/city_canal_night.dd321682.png?v=4",
       "category": "scenes",
-      "hash": "be9c28d0",
-      "bytes": 14648
+      "hash": "dd321682",
+      "bytes": 14324
     },
     "city_cistern": {
       "url": "/assets/scenes/city_cistern.4f1d58a4.png?v=4",
@@ -1945,6 +1945,12 @@
       "url": "/assets/scenes/stone_pass_night.a6bb9f8d.png",
       "category": "scenes",
       "bytes": 36882
+    },
+    "prop_boat_float": {
+      "url": "/assets/world/prop_boat_float.99e38136.png?v=4",
+      "category": "world",
+      "hash": "99e38136",
+      "bytes": 3925
     }
   },
   "scenes": [

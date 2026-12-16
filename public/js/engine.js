@@ -2537,6 +2537,17 @@ function draw() {
     ctx.fillRect(Math.round((x1 + x2) / 2), ty + 1, 2, 4);
   }
 
+  // 1c. Barcas animadas flotando en el agua
+  if (sc && sc.boats && images.prop_boat_float) {
+    for (let i = 0; i < sc.boats.length; i++) {
+      const b = sc.boats[i];
+      const frame = Math.floor((game.time * 3.2) + i * 1.7) % 4;
+      const bx = Math.round(b.x * S - 24);
+      const by = Math.round(b.y * S - 18);
+      drawLitCell(ctx, images.prop_boat_float, frame * 48, 0, bx, by, !!b.flip, 48, 24);
+    }
+  }
+
   // 2. Solo props físicos asentados en el suelo a escala nativa 1:1 (sin mixels)
   if (sc.nodes) {
     for (const nd of sc.nodes) {
