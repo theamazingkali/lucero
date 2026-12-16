@@ -1327,10 +1327,9 @@
       "bytes": 16411
     },
     "forest": {
-      "url": "/assets/scenes/forest.782e623c.png?v=4",
+      "url": "/assets/scenes/forest.b5f04bbb.png",
       "category": "scenes",
-      "hash": "782e623c",
-      "bytes": 16938
+      "bytes": 56112
     },
     "forest_glade": {
       "url": "/assets/scenes/forest_glade.5d634a82.png?v=4",
@@ -1905,9 +1904,9 @@
       "bytes": 47246
     },
     "forest_night": {
-      "url": "/assets/scenes/forest_night.c7862cb0.png",
+      "url": "/assets/scenes/forest_night.a77da65e.png",
       "category": "scenes",
-      "bytes": 43825
+      "bytes": 55663
     },
     "dojo_orthodox_ext_night": {
       "url": "/assets/scenes/dojo_orthodox_ext_night.7d039642.png",
