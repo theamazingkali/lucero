@@ -680,6 +680,7 @@ const SCENES = {
   // === PROFUNDIDADES DE LA CIUDAD / CASCO ANTIGUO (6 ZONAS DESDE CALLEJÓN DE LAS ESPECIAS ↑) ===
   city_canal: {
     id:'city_canal', name:'Ribera de los Canales', biome:'river', groundY:59, left:null, right:'city_plaza_theater', ambient:'water',
+    boats:[ { x:32, y:51 } ],
     portal:{ x:16, target:'market_bazaar_lane', spawnX:64, label:'Volver al Callejón de las Especias ↓' },
     nodes:[
       { kind:'fish', x:44, waterX:44, waterY:52, pool:['sardine','trout','gold_carp','bottle_note'], label:'Pescar en el Canal' },
