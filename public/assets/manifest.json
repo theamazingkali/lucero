@@ -1206,16 +1206,16 @@
       "bytes": 52573
     },
     "city_canal": {
-      "url": "/assets/scenes/city_canal.c179adcf.png?v=4",
+      "url": "/assets/scenes/city_canal.bfc25f57.png?v=4",
       "category": "scenes",
-      "hash": "c179adcf",
-      "bytes": 14595
+      "hash": "bfc25f57",
+      "bytes": 14311
     },
     "city_canal_night": {
-      "url": "/assets/scenes/city_canal_night.cd3a2979.png?v=4",
+      "url": "/assets/scenes/city_canal_night.be9c28d0.png?v=4",
       "category": "scenes",
-      "hash": "cd3a2979",
-      "bytes": 18051
+      "hash": "be9c28d0",
+      "bytes": 14648
     },
     "city_cistern": {
       "url": "/assets/scenes/city_cistern.4f1d58a4.png?v=4",
