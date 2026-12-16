@@ -593,7 +593,7 @@ const SCENES = {
   },
   dojo_orthodox: {
     id:'dojo_orthodox', name:'Dojo Ortodoxo', biome:'town', interior:true, isDojo:true, dojoGuild:'orthodox',
-    worldWidth:256, groundY:59, minX:8, maxX:246, left:null, right:null, ambient:'motes',
+    worldWidth:256, groundY:55, minX:8, maxX:246, left:null, right:null, ambient:'motes',
     tatamiZone:{ x1:52, x2:234 },
     doors:[ { x:10, target:'dojo_orthodox_ext', spawnX:56, label:'Salir: Fachada del Dojo Ortodoxo' } ],
     nodes:[],
