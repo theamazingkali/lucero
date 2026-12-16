@@ -279,8 +279,7 @@ const SCENES = {
   west_gate: {
     id:'west_gate', name:'Portal del Poniente', biome:'countryside', groundY:59, left:null, right:'olive_chapel', ambient:'motes',
     doors:[
-      { x:38, target:'west_valley_road', spawnX:80, label:'Cruzar el Arco: Calzada de los Cipreses ↑' },
-      { x:68, target:'dojo_martial', spawnX:16, label:'Entrar: Dojo de Artes Marciales' }
+      { x:30, target:'west_valley_road', spawnX:80, label:'Cruzar el Arco: Calzada de los Cipreses ↑' }
     ],
     nodes:[ { kind:'forage', x:84, pool:['herbs','berries','lemon'], label:'Hierbas del Camino' } ],
     spots:[ { x:26, label:'Arco', title:'Portal del Poniente', text:'El antiguo arco de piedra marca el límite occidental del valle, abierto hacia los campos dorados.' } ]
@@ -352,13 +351,13 @@ const SCENES = {
   market: {
     id:'market', name:'Mercado de la Fuente', biome:'town', groundY:59, left:'town', right:'bridge', ambient:'water',
     relic:{ id:'r_market', x:42, y:49, title:'Moneda de la Fuente', text:'Una moneda antigua brilla en el borde húmedo de la fuente de piedra.' },
-    doors:[ { x:16, target:'interior_tailor', spawnX:14, label:'Entrar: Sastrería de Lucía' }, { x:34, target:'market_bazaar_lane', spawnX:22, label:'Adentrarse: Callejón de las Especias ↑' }, { x:94, target:'interior_museum', spawnX:14, label:'Entrar: Museo de Nicolás' } ],
+    doors:[ { x:16, target:'interior_tailor', spawnX:14, label:'Entrar: Sastrería de Lucía' }, { x:42, target:'market_bazaar_lane', spawnX:22, label:'Adentrarse: Callejón de las Especias ↑' }, { x:94, target:'interior_museum', spawnX:14, label:'Entrar: Museo de Nicolás' } ],
     spots:[ { x:20, label:'Fuente', title:'Mercado de la Fuente', text:'A la derecha el edificio de piedra alberga el Museo y Archivo Histórico de Nicolás.' } ]
   },
   bridge: {
     id:'bridge', name:'Puente del Río', biome:'river', groundY:55, left:'market', right:'countryside', ambient:'water',
     waterRegions:[{x:0,y:74,w:118,h:18}],
-    doors:[ { x:88, target:'interior_fishmarket', spawnX:98, label:'Entrar: Lonja de Braulio' } ],
+    doors:[ { x:98, target:'interior_fishmarket', spawnX:98, label:'Entrar: Lonja de Braulio' } ],
     nodes:[ { kind:'fish', x:34, waterX:48, waterY:41, pool:['sardine','trout','old_boot'], label:'Pescar en el Río' }, { kind:'bug', x:24, pool:['dragonfly','blue_bfly'], label:'Atrapar Libélulas' } ],
     spots:[]
   },
@@ -409,7 +408,7 @@ const SCENES = {
     id:'sea_cove', name:'Cala de los Acantilados', biome:'coast', groundY:60, left:'harbor_pier', right:'tidal_causeway', ambient:'water',
     waterRegions:[{x:0,y:62,w:152,h:28}],
     relic:{ id:'r_cove', x:74, y:52, title:'Caracola de Nácar', text:'Una caracola nacarada depositada por la marea junto al arco de roca caliza.' },
-    doors:[ { x:90, target:'sea_grotto', spawnX:20, label:'Entrar al Arco Marino: Gruta de la Marea ↑' } ],
+    doors:[ { x:98, target:'sea_grotto', spawnX:20, label:'Entrar al Arco Marino: Gruta de la Marea ↑' } ],
     nodes:[ { kind:'fish', x:36, waterX:50, waterY:47, pool:['seabass','crab','squid','moonfish','bottle_note'], label:'Pescar en la Cala' }, { kind:'mine', x:22, pool:['crystal_salt','ammonite'], label:'Buscar Fósiles' } ],
     spots:[]
   },
@@ -540,7 +539,7 @@ const SCENES = {
   ancient_hollow: {
     id:'ancient_hollow', name:'Árbol Milenario', biome:'forest', groundY:59, left:'canopy_bridge', right:'forest_glade', ambient:'leaves',
     relic:{ id:'r_acorn', x:68, y:50, title:'Bellota de Ámbar', text:'Una resina dorada con forma de bellota resguardada entre las raíces.' },
-    doors:[ { x:42, target:'hollow_heart', spawnX:14, label:'Entrar al Tronco: Corazón del Roble ↑' } ],
+    doors:[ { x:54, target:'hollow_heart', spawnX:14, label:'Entrar al Tronco: Corazón del Roble ↑' } ],
     nodes:[ { kind:'bench', x:56, label:'Sentarse bajo el Roble' }, { kind:'forage', x:78, pool:['pine_resin','firewood','mushroom','berries'], label:'Raíces Antiguas' } ],
     spots:[]
   },
@@ -560,13 +559,13 @@ const SCENES = {
   arch_lantern_lane: {
     id:'arch_lantern_lane', name:'Pasaje de los Faroles', biome:'town', groundY:59, left:'arch_courtyard', right:'arch_bell_square', ambient:'motes',
     relic:{ id:'r_lantern', x:56, y:50, title:'Farol de Cobre Antiguo', text:'Un pequeño farol labrado del barrio viejo que aún huele a cera de abeja.' },
-    doors:[ { x:42, target:'arch_hidden_garden', spawnX:22, label:'Subir Callejón: Jardín Secreto ↑' } ],
+    doors:[ { x:56, target:'arch_hidden_garden', spawnX:12, label:'Subir Callejón: Jardín Secreto ↑' } ],
     nodes:[ { kind:'bench', x:20, label:'Sentarse en el Pasaje' }, { kind:'bug', x:78, pool:['firefly','blue_bfly'], label:'Atrapar Luciérnagas' } ],
     spots:[ { x:30, label:'Banco', title:'Callejuela Alta', text:'Los faroles colgantes iluminan las fachadas del casco viejo cuando cae el atardecer.' } ]
   },
   arch_bell_square: {
     id:'arch_bell_square', name:'Plazuela del Campanario', biome:'town', groundY:59, left:'arch_lantern_lane', right:'arch_sea_balcony', ambient:'leaves',
-    portal:{ x:14, target:'city_citadel_terrace', spawnX:92, label:'Cruzar Arco: Balcón de la Alcazaba ↓' },
+    portal:{ x:22, target:'city_citadel_terrace', spawnX:92, label:'Cruzar Arco: Balcón de la Alcazaba ↓' },
     nodes:[ { kind:'forage', x:52, pool:['herbs','berries'], label:'Flores de Bugambilia' }, { kind:'bench', x:68, label:'Sentarse en la Plazuela' } ],
     spots:[
       { x:24, label:'Cerámica', title:'Puesto de Alfarería', text:'Vasijas y jarras de barro secándose al sol bajo el toldo rojo.' },
@@ -595,7 +594,7 @@ const SCENES = {
   },
   interior_fishmarket: {
     id:'interior_fishmarket', name:'Lonja del Puente de Braulio', biome:'town', interior:true, groundY:59, minX:10, maxX:104, left:null, right:null, ambient:'motes',
-    doors:[ { x:101, target:'bridge', spawnX:102, label:'Salir: Puente del Río' } ],
+    doors:[ { x:101, target:'bridge', spawnX:98, label:'Salir: Puente del Río' } ],
     nodes:[], spots:[ { x:46, label:'Cajas', title:'Pescado del Día', text:'Hielo picado y cajas recién traídas de la bahía y el río.' } ]
   },
   interior_workshop: {
@@ -654,7 +653,7 @@ const SCENES = {
   },
   west_valley_road: {
     id:'west_valley_road', name:'Calzada de los Cipreses', biome:'countryside', groundY:57, minX:8, maxX:104, left:null, right:null, ambient:'leaves',
-    doors:[ { x:80, target:'west_gate', spawnX:38, label:'Volver por el Arco: Portal del Poniente ↓' } ],
+    doors:[ { x:80, target:'west_gate', spawnX:30, label:'Volver por el Arco: Portal del Poniente ↓' } ],
     relic:{ id:'r_milestone', x:16, y:50, title:'Miliario Romano', text:'Una piedra milenaria grabada en latín que marcaba las leguas hacia el viejo puerto.' },
     nodes:[ { kind:'forage', x:30, pool:['herbs','lemon','berries'], label:'Recoger Hierbas de la Calzada' }, { kind:'bug', x:56, pool:['blue_bfly','firefly'], label:'Atrapar Escarabajos' } ],
     spots:[ { x:44, label:'Acueducto', title:'Ruinas del Acueducto', text:'A lo lejos se alzan los arcos de piedra que llevaban agua fresca al valle.' } ]
@@ -683,7 +682,7 @@ const SCENES = {
   market_bazaar_lane: {
     id:'market_bazaar_lane', name:'Callejón de las Especias', biome:'town', groundY:58, minX:10, maxX:102, left:null, right:null, ambient:'motes',
     portal:{ x:64, target:'city_canal', spawnX:16, label:'Adentrarse en el Casco Antiguo ↑' },
-    doors:[ { x:20, target:'market', spawnX:34, label:'Volver por el Arco: Mercado de la Fuente ↓' } ],
+    doors:[ { x:20, target:'market', spawnX:42, label:'Volver por el Arco: Mercado de la Fuente ↓' } ],
     relic:{ id:'r_spice_jar', x:86, y:50, title:'Ánfora de Azafrán', text:'Una pequeña ánfora de barro esmaltado con aroma a especias de ultramar.' },
     nodes:[ { kind:'forage', x:52, pool:['herbs','sea_salt','lemon','olive_oil'], label:'Puestos de Especias' } ],
     spots:[ { x:70, label:'Alfarería', title:'Cerámica Artesanal', text:'Cántaros, ollas y cuencos torneados a mano por los alfareros del barrio.' } ]
@@ -694,6 +693,7 @@ const SCENES = {
     id:'city_canal', name:'Ribera de los Canales', biome:'river', groundY:59, left:null, right:'city_plaza_theater', ambient:'water',
     waterRegions:[{x:0,y:90,w:200,h:16}],
     boats:[ { x:32, y:51 } ],
+    doors:[ { x:94, target:'city_cistern', spawnX:14, label:'Bajar al Canal: Cisterna Antigua ↓' } ],
     portal:{ x:16, target:'market_bazaar_lane', spawnX:64, label:'Volver al Callejón de las Especias ↓' },
     nodes:[
       { kind:'fish', x:44, waterX:44, waterY:52, pool:['sardine','trout','gold_carp','bottle_note'], label:'Pescar en el Canal' },
@@ -705,7 +705,7 @@ const SCENES = {
     id:'city_plaza_theater', name:'Plazuela del Teatro', biome:'town', groundY:59, left:'city_canal', right:'city_craftsmen', ambient:'motes',
     doors:[
       { x:56, target:'interior_theater', spawnX:12, label:'Entrar: Gran Teatro del Valle ↑' },
-      { x:102, target:'city_library', spawnX:12, label:'Entrar: Biblioteca del Archivo ↑' }
+      { x:106, target:'city_library', spawnX:12, label:'Entrar: Biblioteca del Archivo ↑' }
     ],
     relic:{ id:'r_theater_mask', x:86, y:51, title:'Máscara de Terracota', text:'Una pequeña máscara teatral esmaltada del antiguo anfiteatro del casco viejo.' },
     nodes:[ { kind:'bench', x:18, label:'Sentarse en el Escenario' } ],
@@ -714,7 +714,6 @@ const SCENES = {
   city_craftsmen: {
     id:'city_craftsmen', name:'Calle de los Gremios', biome:'town', groundY:59, left:'city_plaza_theater', right:'city_citadel_terrace', ambient:'motes',
     doors:[
-      { x:14, target:'city_cistern', spawnX:14, label:'Bajar Escalera: Cisterna Antigua ↓' },
       { x:64, target:'dojo_swordsmen', spawnX:16, label:'Entrar: Dojo de Espadachines' }
     ],
     nodes:[ { kind:'forage', x:76, pool:['copper_ore','iron_ore','herbs','pine_resin'], label:'Sobras de los Talleres' } ],
@@ -725,7 +724,7 @@ const SCENES = {
   },
   city_citadel_terrace: {
     id:'city_citadel_terrace', name:'Balcón de la Alcazaba', biome:'town', groundY:59, left:'city_craftsmen', right:null, maxX:98, ambient:'motes',
-    portal:{ x:92, target:'arch_bell_square', spawnX:14, label:'Cruzar Arco: Plazuela del Campanario ↑' },
+    portal:{ x:92, target:'arch_bell_square', spawnX:22, label:'Cruzar Arco: Plazuela del Campanario ↑' },
     relic:{ id:'r_citadel_crest', x:46, y:50, title:'Escudo de la Alcazaba', text:'Un antiguo blasón de bronce con el faro y las olas grabado por los fundadores.' },
     nodes:[
       { kind:'bench', x:72, label:'Contemplar los Tejados' }
@@ -747,7 +746,7 @@ const SCENES = {
   },
   city_library: {
     id:'city_library', name:'Biblioteca del Archivo', biome:'town', interior:true, groundY:59, minX:10, maxX:102, left:null, right:null, ambient:'motes',
-    doors:[ { x:12, target:'city_plaza_theater', spawnX:100, label:'Salir: Plazuela del Teatro ↓' } ],
+    doors:[ { x:12, target:'city_plaza_theater', spawnX:106, label:'Salir: Plazuela del Teatro ↓' } ],
     relic:{ id:'r_star_atlas', x:84, y:50, title:'Atlas Celeste del Valle', text:'Un cuaderno cosido a mano con mapas antiguos de las constelaciones y el faro.' },
     nodes:[ { kind:'bench', x:74, label:'Leer en el Escritorio del Archivo' } ],
     spots:[
@@ -758,7 +757,7 @@ const SCENES = {
   city_cistern: {
     id:'city_cistern', name:'Cisterna Antigua', biome:'river', groundY:59, minX:10, maxX:102, left:null, right:null, ambient:'water',
     waterRegions:[{x:26,y:94,w:198,h:22}],
-    doors:[ { x:14, target:'city_craftsmen', spawnX:14, label:'Subir Escalera: Calle de los Gremios ↑' } ],
+    doors:[ { x:14, target:'city_canal', spawnX:94, label:'Subir al Canal: Ribera de los Canales ↑' } ],
     relic:{ id:'r_roman_coin', x:72, y:51, title:'Dracma del Acueducto', text:'Una moneda de plata antigua hallada entre las columnas sumergidas de la cisterna.' },
     nodes:[
       { kind:'fish', x:52, waterX:52, waterY:52, pool:['moonfish','gold_carp','old_boot','bottle_note'], label:'Pescar en la Cisterna' },
@@ -768,7 +767,7 @@ const SCENES = {
   },
   windmill_hill: {
     id:'windmill_hill', name:'Colina del Molino', biome:'countryside', groundY:57, minX:10, maxX:102, left:null, right:null, ambient:'leaves',
-    doors:[ { x:72, target:'countryside', spawnX:82, label:'Bajar Sendero: Camino del Molino ↓' } ],
+    doors:[ { x:96, target:'countryside', spawnX:82, label:'Bajar Sendero: Camino del Molino ↓' } ],
     nodes:[ { kind:'forage', x:42, pool:['flour','herbs','apple','berries'], label:'Sacos de Trigo del Molino' }, { kind:'bug', x:92, pool:['blue_bfly','dragonfly'], label:'Mariposas del Trigal' } ],
     spots:[ { x:28, label:'Molino', title:'Viejo Molino de Viento', text:'Sus aspas de madera y lona giran suavemente con la brisa que sube del mar.' } ]
   },
@@ -782,7 +781,7 @@ const SCENES = {
   sea_grotto: {
     id:'sea_grotto', name:'Gruta de la Marea', biome:'coast', groundY:58, minX:12, maxX:100, left:null, right:null, ambient:'motes',
     waterRegions:[{x:0,y:74,w:186,h:24}],
-    doors:[ { x:16, target:'sea_cove', spawnX:90, label:'Salir por el Arco: Cala de los Acantilados ↓' } ],
+    doors:[ { x:16, target:'sea_cove', spawnX:98, label:'Salir por el Arco: Cala de los Acantilados ↓' } ],
     relic:{ id:'r_pearl', x:76, y:50, title:'Perla de la Gruta', text:'Una perla iridiscente escondida entre los cofres náufragos de la gruta marina.' },
     nodes:[ { kind:'fish', x:64, waterX:46, waterY:51, pool:['moonfish','squid','king_faro','bottle_note'], label:'Pescar en la Poza Luminosa' }, { kind:'mine', x:90, pool:['quartz','crystal_salt','ammonite'], label:'Cristales de la Gruta' } ],
     spots:[]
@@ -815,7 +814,7 @@ const SCENES = {
   },
   arch_hidden_garden: {
     id:'arch_hidden_garden', name:'Jardín Secreto de la Muralla', biome:'town', groundY:56, minX:10, maxX:102, left:null, right:null, ambient:'leaves',
-    doors:[ { x:20, target:'arch_lantern_lane', spawnX:42, label:'Volver por el Arco: Pasaje de los Faroles ↓' } ],
+    doors:[ { x:10, target:'arch_lantern_lane', spawnX:56, label:'Volver por el Sendero: Pasaje de los Faroles ↓' } ],
     nodes:[ { kind:'forage', x:52, pool:['herbs','lemon','berries'], label:'Buganvilias y Cítricos' }, { kind:'bench', x:72, label:'Sentarse en el Jardín' }, { kind:'bug', x:88, pool:['blue_bfly','firefly'], label:'Mariposas del Mirador' } ],
     spots:[ { x:72, label:'Banca', title:'Terraza de la Muralla', text:'Un rincón silencioso cubierto de buganvilias con vista directa al mar.' } ]
   }
