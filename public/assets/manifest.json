@@ -1951,6 +1951,12 @@
       "category": "world",
       "hash": "99e38136",
       "bytes": 3925
+    },
+    "prop_water_shimmer": {
+      "url": "/assets/world/prop_water_shimmer.87888d0f.png?v=4",
+      "category": "world",
+      "hash": "87888d0f",
+      "bytes": 361
     }
   },
   "scenes": [

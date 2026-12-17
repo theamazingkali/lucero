@@ -2537,6 +2537,27 @@ function draw() {
     ctx.fillRect(Math.round((x1 + x2) / 2), ty + 1, 2, 4);
   }
 
+  // 1b2. Movimiento sutil del agua en escenas acuáticas
+  if (sc && sc.waterRegions && images.prop_water_shimmer) {
+    const wFrame = Math.floor(game.time * 2.6) % 4;
+    const sxBase = wFrame * 48;
+    ctx.save();
+    ctx.globalAlpha = lightState.nightFactor > 0.05 ? Math.max(0.32, 0.72 - lightState.nightFactor * 0.35) : 0.72;
+    for (const r of sc.waterRegions) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(r.x, r.y, r.w, r.h);
+      ctx.clip();
+      for (let ty = r.y; ty < r.y + r.h; ty += 16) {
+        for (let tx = r.x; tx < r.x + r.w; tx += 48) {
+          ctx.drawImage(images.prop_water_shimmer, sxBase, 0, 48, 16, tx, ty, 48, 16);
+        }
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   // 1c. Barcas animadas flotando en el agua
   if (sc && sc.boats && images.prop_boat_float) {
     for (let i = 0; i < sc.boats.length; i++) {
