@@ -637,7 +637,7 @@ const SCENES = {
     id:'dojo_swordsmen', name:'Dojo de Espadachines', biome:'town', interior:true, isDojo:true, dojoGuild:'swordsmen',
     worldWidth:256, groundY:55, minX:8, maxX:246, left:null, right:null, ambient:'motes',
     tatamiZone:{ x1:52, x2:236 },
-    doors:[ { x:10, target:'city_craftsmen', spawnX:64, label:'Salir: Calle de los Gremios' } ],
+    doors:[ { x:10, target:'dojo_swordsmen_ext', spawnX:56, label:'Salir: Fachada del Dojo de Espadachines' } ],
     nodes:[],
     spots:[
       { x:36, label:'Recepción', title:'Recepción del Dojo de Espadachines', text:'Registro de esgrimistas, pergaminos de técnica y préstamos de espadas de madera. Pulsa [U] para unirte al Gremio de Espadachines.' },
@@ -727,18 +727,26 @@ const SCENES = {
     spots:[ { x:18, label:'Teatro', title:'Escenario al Aire Libre', text:'Aquí se celebran serenatas y lecturas poéticas bajo los faroles cada anochecer.' } ]
   },
   city_craftsmen: {
-    id:'city_craftsmen', name:'Calle de los Gremios', biome:'town', groundY:59, left:'city_plaza_theater', right:'city_citadel_terrace', ambient:'motes',
-    doors:[
-      { x:64, target:'dojo_swordsmen', spawnX:16, label:'Entrar: Dojo de Espadachines' }
-    ],
+    id:'city_craftsmen', name:'Calle de los Gremios', biome:'town', groundY:59, left:'city_plaza_theater', right:'dojo_swordsmen_ext', ambient:'motes',
+    doors:[],
     nodes:[ { kind:'forage', x:76, pool:['copper_ore','iron_ore','herbs','pine_resin'], label:'Sobras de los Talleres' } ],
     spots:[
       { x:48, label:'Relojero', title:'Gremio de Relojeros', text:'Engranajes de latón y péndulos afinados a mano llenan el escaparate del maestro relojero.' },
       { x:92, label:'Alfarero', title:'Taller de Alfarería', text:'Ánforas de barro rojo y jarras esmaltadas secándose bajo el toldo azul.' }
     ]
   },
+  dojo_swordsmen_ext: {
+    id:'dojo_swordsmen_ext', name:'Fachada del Dojo de Espadachines', biome:'town', groundY:59, left:'city_craftsmen', right:'city_citadel_terrace', ambient:'motes',
+    doors:[ { x:56, target:'dojo_swordsmen', spawnX:14, label:'Entrar: Dojo de Espadachines' } ],
+    nodes:[],
+    spots:[
+      { x:56, label:'Dojo Espadachines', title:'Sede del Gremio de Espadachines', text:'Elegante academia de esgrima con fachadas de travertino y estandartes esmeralda. Adentro aguarda el tatami continuo.' },
+      { x:18, label:'Armero', title:'Armero de Práctica', text:'Espadas de madera pulida alineadas bajo la logia arqueada para los duelos de precisión.' },
+      { x:92, label:'Tablón', title:'Tablón del Gremio', text:'Reglamentos de esgrima, horarios de práctica y desafíos anunciados en pergamino.' }
+    ]
+  },
   city_citadel_terrace: {
-    id:'city_citadel_terrace', name:'Balcón de la Alcazaba', biome:'town', groundY:59, left:'city_craftsmen', right:null, maxX:98, ambient:'motes',
+    id:'city_citadel_terrace', name:'Balcón de la Alcazaba', biome:'town', groundY:59, left:'dojo_swordsmen_ext', right:null, maxX:98, ambient:'motes',
     portal:{ x:92, target:'arch_bell_square', spawnX:22, label:'Cruzar Arco: Plazuela del Campanario ↑' },
     relic:{ id:'r_citadel_crest', x:46, y:50, title:'Escudo de la Alcazaba', text:'Un antiguo blasón de bronce con el faro y las olas grabado por los fundadores.' },
     nodes:[

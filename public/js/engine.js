@@ -4009,7 +4009,7 @@ function renderMap() {
   const forestOrder = ['deep_forest','waterfall','moss_shrine','canopy_bridge','ancient_hollow','forest_glade'];
   const archOrder = ['arch_courtyard','arch_lantern_lane','arch_bell_square','arch_sea_balcony','arch_hidden_garden'];
   const passOrder = ['pass_gorge','pass_hotspring','pass_hermitage','pass_skybridge','pass_crystal_mine'];
-  const cityOrder = ['city_canal','city_plaza_theater','city_craftsmen','city_citadel_terrace','city_library','city_cistern'];
+  const cityOrder = ['city_canal','city_plaza_theater','city_craftsmen','dojo_swordsmen_ext','city_citadel_terrace','city_library','city_cistern'];
   const depthOrder = ['west_valley_road','market_bazaar_lane','windmill_hill','ruins_sanctum','sea_grotto','waterfall_cavern','hollow_heart'];
   const interiorOrder = ['interior_tavern','interior_shop','interior_fishmarket','interior_workshop','interior_bakery','interior_tailor','interior_station','interior_museum','interior_lighthouse','interior_cabin','interior_herbalist','interior_islet_tower','interior_observatory','interior_theater', 'dojo_orthodox', 'dojo_martial', 'dojo_swordsmen'];
 
