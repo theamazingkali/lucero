@@ -2035,6 +2035,24 @@
       "category": "scenes",
       "hash": "dd5c44e0",
       "bytes": 77284
+    },
+    "dojo_orthodox_night": {
+      "url": "/assets/scenes/dojo_orthodox_night.8c063d65.png?v=4",
+      "category": "scenes",
+      "hash": "8c063d65",
+      "bytes": 75850
+    },
+    "dojo_martial_night": {
+      "url": "/assets/scenes/dojo_martial_night.ca11a41f.png?v=4",
+      "category": "scenes",
+      "hash": "ca11a41f",
+      "bytes": 72943
+    },
+    "dojo_swordsmen_night": {
+      "url": "/assets/scenes/dojo_swordsmen_night.872b87d8.png?v=4",
+      "category": "scenes",
+      "hash": "872b87d8",
+      "bytes": 68574
     }
   },
   "scenes": [
@@ -2059,9 +2077,12 @@
     "coast",
     "countryside",
     "deep_forest",
+    "dojo_martial_night",
+    "dojo_orthodox_night",
     "dojo_swordsmen",
     "dojo_swordsmen_ext",
     "dojo_swordsmen_ext_night",
+    "dojo_swordsmen_night",
     "forest",
     "forest_glade",
     "harbor_pier",
