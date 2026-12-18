@@ -672,6 +672,50 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  if (req.method === 'POST' && pathname.startsWith('/api/economy/')) {
+    const ip = getClientIp(req);
+    const rl = guildRateLimiter.check(ip);
+    if (!rl.allowed) {
+      return sendHttpJson(res, 429, { error: 'Demasiadas operaciones de tienda.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message });
+    }
+    const token = extractBearerToken(req, body);
+    const session = db.verifySession(token);
+    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
+
+    try {
+      if (pathname === '/api/economy/buy') {
+        const result = db.buyItem(session.user_id, body.itemId, body.qty ?? 1);
+        return sendHttpJson(res, 200, result);
+      }
+      if (pathname === '/api/economy/sell') {
+        const result = db.sellItem(session.user_id, body.itemId, body.qty ?? 1);
+        return sendHttpJson(res, 200, result);
+      }
+      if (pathname === '/api/economy/donate') {
+        const result = db.donateMuseum(session.user_id, body.itemId);
+        return sendHttpJson(res, 200, result);
+      }
+      if (pathname === '/api/economy/outfit') {
+        const result = db.buyOutfit(session.user_id, body.outfitId);
+        return sendHttpJson(res, 200, result);
+      }
+      if (pathname === '/api/economy/reward') {
+        const result = db.applyEconomyReward(session.user_id, body);
+        return sendHttpJson(res, 200, result);
+      }
+      return sendHttpJson(res, 404, { error: 'Ruta de economía no encontrada.' });
+    } catch (err) {
+      const ch = db.getCharacter(session.user_id);
+      return sendHttpJson(res, 400, { error: err.message, gold: ch ? ch.gold : undefined });
+    }
+  }
+
   if (req.method === 'POST' && (pathname === '/api/guilds/create' || pathname === '/api/guilds/deposit' || pathname === '/api/guilds/join')) {
     const ip = getClientIp(req);
     const rl = guildRateLimiter.check(ip);
