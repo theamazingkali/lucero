@@ -33,6 +33,7 @@ const { loadEconomyCatalog } = require('./economy');
 const BCRYPT_ROUNDS = 10;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const MAX_SESSIONS_PER_USER = 5;
+const STARTING_GOLD = 60;
 const MAX_INITIAL_GOLD = 1000;
 const MAX_INVENTORY_ITEMS = 200;
 const MAX_ITEM_QTY = 9999;
@@ -313,7 +314,7 @@ function createDatabase(options = {}) {
   const saveSnapshotTx = db.transaction((userId, saveObj, opts = {}) => {
     const f = extractCharacterFields(saveObj, opts);
     let ch = stmts.getCharByUserId.get(userId);
-    const authoritativeGold = ch ? ch.gold : f.gold;
+    const authoritativeGold = ch ? ch.gold : (opts.allowFullGold ? f.gold : STARTING_GOLD);
 
     const sanitizedSave = {
       ...f.rawSave,
@@ -387,7 +388,7 @@ function createDatabase(options = {}) {
     return migrated;
   });
 
-  if (fs.existsSync(legacyAccountsPath)) {
+  if (process.env.MIGRATE_LEGACY_ACCOUNTS === '1' && fs.existsSync(legacyAccountsPath)) {
     try {
       const raw = JSON.parse(fs.readFileSync(legacyAccountsPath, 'utf8'));
       const count = migrateLegacyTx(raw);

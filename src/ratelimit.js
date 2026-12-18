@@ -35,6 +35,10 @@ class IpRateLimiter {
     return { allowed: true, retryAfterSec: 0 };
   }
 
+  reset(ip) {
+    this.hits.delete(String(ip || 'unknown'));
+  }
+
   cleanup() {
     const cutoff = Date.now() - this.windowMs;
     for (const [ip, timestamps] of this.hits.entries()) {
