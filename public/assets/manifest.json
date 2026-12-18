@@ -2017,6 +2017,24 @@
       "category": "scenes",
       "hash": "4735039f",
       "bytes": 65195
+    },
+    "dojo_swordsmen_ext": {
+      "url": "/assets/scenes/dojo_swordsmen_ext.4cd0a877.png?v=4",
+      "category": "scenes",
+      "hash": "4cd0a877",
+      "bytes": 38600
+    },
+    "dojo_swordsmen_ext_night": {
+      "url": "/assets/scenes/dojo_swordsmen_ext_night.5108039d.png?v=4",
+      "category": "scenes",
+      "hash": "5108039d",
+      "bytes": 34845
+    },
+    "dojo_swordsmen": {
+      "url": "/assets/scenes/dojo_swordsmen.dd5c44e0.png?v=4",
+      "category": "scenes",
+      "hash": "dd5c44e0",
+      "bytes": 77284
     }
   },
   "scenes": [
@@ -2041,6 +2059,9 @@
     "coast",
     "countryside",
     "deep_forest",
+    "dojo_swordsmen",
+    "dojo_swordsmen_ext",
+    "dojo_swordsmen_ext_night",
     "forest",
     "forest_glade",
     "harbor_pier",

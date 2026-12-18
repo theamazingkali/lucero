@@ -635,11 +635,14 @@ const SCENES = {
   },
   dojo_swordsmen: {
     id:'dojo_swordsmen', name:'Dojo de Espadachines', biome:'town', interior:true, isDojo:true, dojoGuild:'swordsmen',
-    bgKey:'interior_islet_tower', groundY:59, minX:10, maxX:104, left:null, right:null, ambient:'motes',
-    tatami:{ x1:20, x2:72, accent:'#3b6b9c' },
-    doors:[ { x:13, target:'city_craftsmen', spawnX:64, label:'Salir: Calle de los Gremios' } ],
+    worldWidth:256, groundY:55, minX:8, maxX:246, left:null, right:null, ambient:'motes',
+    tatamiZone:{ x1:52, x2:236 },
+    doors:[ { x:10, target:'city_craftsmen', spawnX:64, label:'Salir: Calle de los Gremios' } ],
     nodes:[],
-    spots:[ { x:46, label:'Tatami', title:'Tatami de Esgrima', text:'Sala de práctica de esgrima pura con espada de madera. Precisión, alcance y paradas técnicas.' } ]
+    spots:[
+      { x:36, label:'Recepción', title:'Recepción del Dojo de Espadachines', text:'Registro de esgrimistas, pergaminos de técnica y préstamos de espadas de madera. Pulsa [U] para unirte al Gremio de Espadachines.' },
+      { x:140, label:'Tatami', title:'Tatami de Esgrima', text:'Sala noble de práctica de esgrima pura con espada de madera. Precisión, alcance y paradas técnicas.' }
+    ]
   },
   interior_museum: {
     id:'interior_museum', name:'Museo y Archivo de Nicolás', biome:'town', interior:true, groundY:59, minX:10, maxX:102, left:null, right:null, ambient:'motes',
