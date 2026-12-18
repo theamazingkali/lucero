@@ -615,11 +615,14 @@ const SCENES = {
   },
   dojo_martial: {
     id:'dojo_martial', name:'Dojo de Artes Marciales', biome:'town', interior:true, isDojo:true, dojoGuild:'martial',
-    bgKey:'interior_museum', groundY:59, minX:10, maxX:104, left:null, right:null, ambient:'motes',
-    tatami:{ x1:20, x2:72, accent:'#3f7d58' },
-    doors:[ { x:13, target:'west_gate', spawnX:68, label:'Salir: Portal del Poniente' } ],
+    worldWidth:256, groundY:55, minX:8, maxX:246, left:null, right:null, ambient:'motes',
+    tatamiZone:{ x1:52, x2:236 },
+    doors:[ { x:10, target:'west_gate', spawnX:56, label:'Salir: Fachada del Dojo' } ],
     nodes:[],
-    spots:[ { x:46, label:'Tatami', title:'Tatami de Artes Marciales', text:'Aquí se entrena y combate siempre a puño limpio: golpes rápidos, patadas y esquives ágiles.' } ]
+    spots:[
+      { x:36, label:'Recepción', title:'Recepción del Dojo de Artes Marciales', text:'Registro de luchadores a puño limpio y vendas de entrenamiento. Pulsa [U] para unirte al Gremio Marcial.' },
+      { x:190, label:'Sacos', title:'Tatami de Entrenamiento', text:'Zona de makiwaras, sacos pesados y combates a puño limpio frente a las gradas.' }
+    ]
   },
   dojo_swordsmen: {
     id:'dojo_swordsmen', name:'Dojo de Espadachines', biome:'town', interior:true, isDojo:true, dojoGuild:'swordsmen',

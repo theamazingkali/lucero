@@ -2011,6 +2011,12 @@
       "category": "scenes",
       "hash": "41854070",
       "bytes": 30087
+    },
+    "dojo_martial": {
+      "url": "/assets/scenes/dojo_martial.4735039f.png?v=4",
+      "category": "scenes",
+      "hash": "4735039f",
+      "bytes": 65195
     }
   },
   "scenes": [
