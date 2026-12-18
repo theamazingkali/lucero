@@ -1957,6 +1957,48 @@
       "category": "world",
       "hash": "87888d0f",
       "bytes": 361
+    },
+    "catgirl_front": {
+      "url": "/assets/chars/catgirl_front.7023a350.png?v=4",
+      "category": "chars",
+      "hash": "7023a350",
+      "bytes": 8364
+    },
+    "catgirl_idle": {
+      "url": "/assets/chars/catgirl_idle.d18e4cba.png?v=4",
+      "category": "chars",
+      "hash": "d18e4cba",
+      "bytes": 8543
+    },
+    "catgirl_back": {
+      "url": "/assets/chars/catgirl_back.4eba0335.png?v=4",
+      "category": "chars",
+      "hash": "4eba0335",
+      "bytes": 7979
+    },
+    "catgirl_walk": {
+      "url": "/assets/chars/catgirl_walk.07ffe50b.png?v=4",
+      "category": "chars",
+      "hash": "07ffe50b",
+      "bytes": 9225
+    },
+    "catgirl_sit_ground_down": {
+      "url": "/assets/chars/catgirl_sit_ground_down.b3d6990c.png?v=4",
+      "category": "chars",
+      "hash": "b3d6990c",
+      "bytes": 12560
+    },
+    "catgirl_sit_ground": {
+      "url": "/assets/chars/catgirl_sit_ground.c2785ff2.png?v=4",
+      "category": "chars",
+      "hash": "c2785ff2",
+      "bytes": 6266
+    },
+    "catgirl_sit_ground_up": {
+      "url": "/assets/chars/catgirl_sit_ground_up.a5191040.png?v=4",
+      "category": "chars",
+      "hash": "a5191040",
+      "bytes": 12550
     }
   },
   "scenes": [
