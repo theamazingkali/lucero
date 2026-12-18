@@ -276,8 +276,17 @@ function getSceneGroundY(sc, x) {
 
 const SCENES = {
   // === RUTA PRINCIPAL (20 ZONAS DE OESTE A ESTE) ===
+  dojo_martial_ext: {
+    id:'dojo_martial_ext', name:'Fachada del Dojo de Artes Marciales', biome:'town', groundY:59, left:null, right:'west_gate', ambient:'motes',
+    doors:[ { x:56, target:'dojo_martial', spawnX:14, label:'Entrar: Dojo de Artes Marciales' } ],
+    nodes:[ { kind:'bench', x:96, label:'Sentarse en la Banca' } ],
+    spots:[
+      { x:56, label:'Dojo Marcial', title:'Sede del Gremio Marcial', text:'Sede principal de los luchadores a puño limpio. Adentro te esperan el tatami continuo, los makiwaras y los sacos pesados.' },
+      { x:15, label:'Makiwara', title:'Poste Makiwara', text:'Poste de madera envuelto en cuerda para endurecer los nudillos antes de entrar al combate.' }
+    ]
+  },
   west_gate: {
-    id:'west_gate', name:'Portal del Poniente', biome:'countryside', groundY:59, left:null, right:'olive_chapel', ambient:'motes',
+    id:'west_gate', name:'Portal del Poniente', biome:'countryside', groundY:59, left:'dojo_martial_ext', right:'olive_chapel', ambient:'motes',
     doors:[
       { x:30, target:'west_valley_road', spawnX:80, label:'Cruzar el Arco: Calzada de los Cipreses ↑' }
     ],
@@ -617,7 +626,7 @@ const SCENES = {
     id:'dojo_martial', name:'Dojo de Artes Marciales', biome:'town', interior:true, isDojo:true, dojoGuild:'martial',
     worldWidth:256, groundY:55, minX:8, maxX:246, left:null, right:null, ambient:'motes',
     tatamiZone:{ x1:52, x2:236 },
-    doors:[ { x:10, target:'west_gate', spawnX:56, label:'Salir: Fachada del Dojo' } ],
+    doors:[ { x:10, target:'dojo_martial_ext', spawnX:56, label:'Salir: Fachada del Dojo de Artes Marciales' } ],
     nodes:[],
     spots:[
       { x:36, label:'Recepción', title:'Recepción del Dojo de Artes Marciales', text:'Registro de luchadores a puño limpio y vendas de entrenamiento. Pulsa [U] para unirte al Gremio Marcial.' },

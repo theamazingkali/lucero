@@ -4004,7 +4004,7 @@ function renderMap() {
   const totalZ = Object.keys(SCENES).length, totalR = Object.values(SCENES).filter(s => s.relic).length;
   titleEl.textContent = `Mapa del Valle (${game.visited.size}/${totalZ} zonas · ${game.relics.size}/${totalR} recuerdos${onlineTxt})`;
 
-  const mainOrder = ['west_gate','olive_chapel','vineyard_road','viaduct','west_station','bakery_alley','clock_tower','town_park','dojo_orthodox_ext','town','market','bridge','countryside','forest','ruins','coast','lighthouse','harbor_pier','sea_cove','tidal_causeway','islet_tower'];
+  const mainOrder = ['dojo_martial_ext','west_gate','olive_chapel','vineyard_road','viaduct','west_station','bakery_alley','clock_tower','town_park','dojo_orthodox_ext','town','market','bridge','countryside','forest','ruins','coast','lighthouse','harbor_pier','sea_cove','tidal_causeway','islet_tower'];
   const hillOrder = ['orchard_hill','windy_summit','stone_pass','alpine_lake','observatory','cloud_terrace'];
   const forestOrder = ['deep_forest','waterfall','moss_shrine','canopy_bridge','ancient_hollow','forest_glade'];
   const archOrder = ['arch_courtyard','arch_lantern_lane','arch_bell_square','arch_sea_balcony','arch_hidden_garden'];
