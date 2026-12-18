@@ -1999,6 +1999,18 @@
       "category": "chars",
       "hash": "a5191040",
       "bytes": 12550
+    },
+    "dojo_martial_ext": {
+      "url": "/assets/scenes/dojo_martial_ext.d95460e7.png?v=4",
+      "category": "scenes",
+      "hash": "d95460e7",
+      "bytes": 31142
+    },
+    "dojo_martial_ext_night": {
+      "url": "/assets/scenes/dojo_martial_ext_night.41854070.png?v=4",
+      "category": "scenes",
+      "hash": "41854070",
+      "bytes": 30087
     }
   },
   "scenes": [
