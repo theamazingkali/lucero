@@ -28,10 +28,12 @@ const bcrypt = require('bcryptjs');
 const logger = require('./logger');
 const whitelist = require('./whitelist.json');
 const { DEFAULT_GUILDS, GUILD_BY_KEY } = require('./guilds');
+const { loadEconomyCatalog } = require('./economy');
 
 const BCRYPT_ROUNDS = 10;
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 const MAX_SESSIONS_PER_USER = 5;
+const STARTING_GOLD = 60;
 const MAX_INITIAL_GOLD = 1000;
 const MAX_INVENTORY_ITEMS = 200;
 const MAX_ITEM_QTY = 9999;
@@ -312,7 +314,7 @@ function createDatabase(options = {}) {
   const saveSnapshotTx = db.transaction((userId, saveObj, opts = {}) => {
     const f = extractCharacterFields(saveObj, opts);
     let ch = stmts.getCharByUserId.get(userId);
-    const authoritativeGold = ch ? ch.gold : f.gold;
+    const authoritativeGold = ch ? ch.gold : (opts.allowFullGold ? f.gold : STARTING_GOLD);
 
     const sanitizedSave = {
       ...f.rawSave,
@@ -386,7 +388,7 @@ function createDatabase(options = {}) {
     return migrated;
   });
 
-  if (fs.existsSync(legacyAccountsPath)) {
+  if (process.env.MIGRATE_LEGACY_ACCOUNTS === '1' && fs.existsSync(legacyAccountsPath)) {
     try {
       const raw = JSON.parse(fs.readFileSync(legacyAccountsPath, 'utf8'));
       const count = migrateLegacyTx(raw);
@@ -733,6 +735,171 @@ function createDatabase(options = {}) {
     return { guild_id: guild.guild_id, newGold: ch.gold - amt, treasury_gold: guild.treasury_gold + amt };
   });
 
+  const economy = loadEconomyCatalog();
+
+  function parseSaveJson(ch) {
+    try {
+      const parsed = JSON.parse(ch.save_json || '{}');
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function loadCharInvMap(charId) {
+    const map = {};
+    for (const row of stmts.getInventory.all(charId)) {
+      if (row && row.item_id && row.qty > 0) map[row.item_id] = row.qty;
+    }
+    return map;
+  }
+
+  function persistEconomyState(userId, ch, newGold, invMap, saveObj) {
+    const cleanInv = {};
+    for (const [k, v] of Object.entries(invMap)) {
+      const q = Math.floor(Number(v));
+      if (ITEM_ID_RE.test(k) && Number.isFinite(q) && q > 0) {
+        cleanInv[k] = Math.min(MAX_ITEM_QTY, q);
+      }
+    }
+    saveObj.gold = newGold;
+    saveObj.inventory = cleanInv;
+    const serialized = JSON.stringify(saveObj);
+    if (Buffer.byteLength(serialized, 'utf8') > MAX_SAVE_JSON_BYTES) {
+      throw new Error('Save payload exceeds maximum allowed size');
+    }
+    db.prepare('UPDATE characters SET gold = ?, save_json = ? WHERE user_id = ?').run(newGold, serialized, userId);
+    stmts.clearInventory.run(ch.char_id);
+    let slot = 0;
+    for (const [itemId, qty] of Object.entries(cleanInv)) {
+      stmts.upsertInventory.run(ch.char_id, itemId, qty, slot++);
+    }
+    stmts.touchLastSaved.run(Date.now(), userId);
+    return { gold: newGold, inventory: cleanInv };
+  }
+
+  const buyItemTx = db.transaction((userId, itemId, rawQty = 1) => {
+    const ch = stmts.getCharByUserId.get(userId);
+    if (!ch) throw new Error('Personaje no encontrado.');
+    const it = economy.itemsById[String(itemId || '')];
+    if (!it || it.price <= 0) throw new Error('Objeto no comprable.');
+    const qty = Math.floor(Number(rawQty));
+    if (!Number.isFinite(qty) || qty < 1 || qty > 99) throw new Error('Cantidad inválida.');
+    const total = it.price * qty;
+    if (ch.gold < total) throw new Error('Oro insuficiente.');
+    const inv = loadCharInvMap(ch.char_id);
+    const nextQty = (inv[it.id] || 0) + qty;
+    if (nextQty > MAX_ITEM_QTY) throw new Error('Límite de inventario alcanzado.');
+    inv[it.id] = nextQty;
+    const save = parseSaveJson(ch);
+    const res = persistEconomyState(userId, ch, ch.gold - total, inv, save);
+    return { ok: true, gold: res.gold, inventory: res.inventory, itemId: it.id, qty, cost: total };
+  });
+
+  const sellItemTx = db.transaction((userId, itemId, rawQty = 1) => {
+    const ch = stmts.getCharByUserId.get(userId);
+    if (!ch) throw new Error('Personaje no encontrado.');
+    const id = String(itemId || '');
+    const unitSell = economy.getSellPrice(id);
+    if (unitSell === null) throw new Error('Objeto no vendible.');
+    const qty = Math.floor(Number(rawQty));
+    if (!Number.isFinite(qty) || qty < 1 || qty > 99) throw new Error('Cantidad inválida.');
+    const inv = loadCharInvMap(ch.char_id);
+    const owned = inv[id] || 0;
+    if (owned < qty) throw new Error('No tienes suficientes unidades para vender.');
+    const nextQty = owned - qty;
+    if (nextQty > 0) inv[id] = nextQty; else delete inv[id];
+    const earned = unitSell * qty;
+    const save = parseSaveJson(ch);
+    const res = persistEconomyState(userId, ch, ch.gold + earned, inv, save);
+    return { ok: true, gold: res.gold, inventory: res.inventory, itemId: id, qty, earned };
+  });
+
+  const donateMuseumTx = db.transaction((userId, itemId) => {
+    const ch = stmts.getCharByUserId.get(userId);
+    if (!ch) throw new Error('Personaje no encontrado.');
+    const id = String(itemId || '');
+    const it = economy.itemsById[id];
+    if (!it || !it.museum) throw new Error('Este objeto no se puede donar al museo.');
+    const save = parseSaveJson(ch);
+    const museum = Array.isArray(save.museum) ? save.museum : [];
+    if (museum.includes(id)) throw new Error('Ese objeto ya está exhibido en el museo.');
+    const inv = loadCharInvMap(ch.char_id);
+    if ((inv[id] || 0) < 1) throw new Error('No tienes ese objeto en la mochila.');
+    if (inv[id] === 1) delete inv[id]; else inv[id] -= 1;
+    museum.push(id);
+    save.museum = museum;
+    const res = persistEconomyState(userId, ch, ch.gold + economy.MUSEUM_REWARD_GOLD, inv, save);
+    return { ok: true, gold: res.gold, inventory: res.inventory, museum, earned: economy.MUSEUM_REWARD_GOLD };
+  });
+
+  const buyOutfitTx = db.transaction((userId, outfitId) => {
+    const ch = stmts.getCharByUserId.get(userId);
+    if (!ch) throw new Error('Personaje no encontrado.');
+    const id = String(outfitId || '');
+    const outfit = economy.outfitsById[id];
+    if (!outfit) throw new Error('Atuendo desconocido.');
+    const save = parseSaveJson(ch);
+    const w = save.wardrobe && typeof save.wardrobe === 'object' ? save.wardrobe : {};
+    const owned = Array.isArray(w.ownedOutfits) ? Array.from(new Set(['default', ...w.ownedOutfits])) : ['default'];
+    if (outfit.price === 0 || owned.includes(id)) {
+      return { ok: true, gold: ch.gold, ownedOutfits: owned, alreadyOwned: true };
+    }
+    if (ch.gold < outfit.price) throw new Error('Oro insuficiente.');
+    owned.push(id);
+    save.wardrobe = { ...w, outfit: id, ownedOutfits: owned };
+    const inv = loadCharInvMap(ch.char_id);
+    const res = persistEconomyState(userId, ch, ch.gold - outfit.price, inv, save);
+    return { ok: true, gold: res.gold, ownedOutfits: owned, cost: outfit.price };
+  });
+
+  const applyEconomyRewardTx = db.transaction((userId, payload = {}) => {
+    const ch = stmts.getCharByUserId.get(userId);
+    if (!ch) throw new Error('Personaje no encontrado.');
+    const kind = String(payload.kind || '');
+    const save = parseSaveJson(ch);
+    const inv = loadCharInvMap(ch.char_id);
+
+    if (kind === 'quest') {
+      const q = economy.questsById[String(payload.id || '')];
+      if (!q) throw new Error('Encargo desconocido.');
+      const done = Array.isArray(save.questsCompleted) ? save.questsCompleted : [];
+      if (done.includes(q.id)) return { ok: true, gold: ch.gold, alreadyClaimed: true };
+      done.push(q.id);
+      save.questsCompleted = done;
+      const res = persistEconomyState(userId, ch, ch.gold + q.rewardGold, inv, save);
+      return { ok: true, gold: res.gold, earned: q.rewardGold };
+    }
+
+    if (kind === 'relic') {
+      const relicId = String(payload.id || '');
+      if (!ITEM_ID_RE.test(relicId)) throw new Error('Recuerdo inválido.');
+      const relics = Array.isArray(save.relics) ? save.relics : [];
+      if (relics.includes(relicId)) return { ok: true, gold: ch.gold, alreadyClaimed: true };
+      relics.push(relicId);
+      save.relics = relics;
+      const res = persistEconomyState(userId, ch, ch.gold + economy.RELIC_REWARD_GOLD, inv, save);
+      return { ok: true, gold: res.gold, earned: economy.RELIC_REWARD_GOLD };
+    }
+
+    if (kind === 'cook_bonus') {
+      const res = persistEconomyState(userId, ch, ch.gold + economy.COOK_MASTERPIECE_BONUS, inv, save);
+      return { ok: true, gold: res.gold, earned: economy.COOK_MASTERPIECE_BONUS };
+    }
+
+    if (kind === 'inn_bed') {
+      const price = Math.floor(Number(payload.price || 0));
+      if (!Number.isFinite(price) || price < 0 || price > economy.MAX_INN_PRICE) {
+        throw new Error('Precio de posada inválido.');
+      }
+      if (ch.gold < price) throw new Error('Oro insuficiente.');
+      const res = persistEconomyState(userId, ch, ch.gold - price, inv, save);
+      return { ok: true, gold: res.gold, cost: price };
+    }
+
+    throw new Error('Operación de economía inválida.');
+  });
+
   function getDbSizeMB() {
     try {
       let bytes = fs.statSync(dbPath).size;
@@ -788,6 +955,11 @@ function createDatabase(options = {}) {
     changePassword,
     deleteAccount,
     savePlayerSnapshot: (userId, saveObj) => saveSnapshotTx(userId, saveObj),
+    buyItem: (userId, itemId, qty) => buyItemTx(userId, itemId, qty),
+    sellItem: (userId, itemId, qty) => sellItemTx(userId, itemId, qty),
+    donateMuseum: (userId, itemId) => donateMuseumTx(userId, itemId),
+    buyOutfit: (userId, outfitId) => buyOutfitTx(userId, outfitId),
+    applyEconomyReward: (userId, payload) => applyEconomyRewardTx(userId, payload),
     transferGold: (fromId, toId, amt) => transferGoldTx(fromId, toId, amt),
     lockDuelEscrow: (duelId, userAId, userBId, wager) => lockDuelEscrowTx(duelId, userAId, userBId, wager),
     settleDuelEscrow: (duelId, winnerUserId, loserUserId) => settleDuelEscrowTx(duelId, winnerUserId, loserUserId),

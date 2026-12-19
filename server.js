@@ -178,12 +178,12 @@ function isAllowedOrigin(req) {
   return Boolean(reqHost) && parsedOrigin.host.toLowerCase() === reqHost;
 }
 
-function extractBearerToken(req, body) {
+function extractBearerToken(req) {
   const auth = req.headers.authorization;
   if (typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ')) {
     return auth.slice(7).trim();
   }
-  return body && typeof body.token === 'string' ? body.token.trim() : '';
+  return '';
 }
 
 function readJsonBody(req) {
@@ -393,12 +393,12 @@ const server = http.createServer(async (req, res) => {
   try {
     parsedUrl = new URL(req.url || '/', 'http://localhost');
   } catch {
-    return sendHttpJson(res, 400, { error: 'URL inválida.' });
+    return sendHttpJson(res, 400, { error: 'URL inválida.' }, {}, req);
   }
   const pathname = parsedUrl.pathname;
 
   if (isShuttingDown && pathname !== '/api/save') {
-    return sendHttpJson(res, 503, { error: 'Servidor reiniciando, intenta en unos segundos.' });
+    return sendHttpJson(res, 503, { error: 'Servidor reiniciando, intenta en unos segundos.' }, {}, req);
   }
 
   if (req.method === 'GET' && pathname === '/health') {
@@ -453,11 +453,11 @@ const server = http.createServer(async (req, res) => {
     try {
       body = await readJsonBody(req);
     } catch (err) {
-      return sendHttpJson(res, err.statusCode || 400, { error: err.message });
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message }, {}, req);
     }
 
     if (typeof body.username !== 'string' || typeof body.password !== 'string') {
-      return sendHttpJson(res, 400, { error: 'Usuario y contraseña deben ser texto.' });
+      return sendHttpJson(res, 400, { error: 'Usuario y contraseña deben ser texto.' }, {}, req);
     }
 
     const cleanName = sanitizeText(body.username, 18);
@@ -465,34 +465,35 @@ const server = http.createServer(async (req, res) => {
     const rawPass = String(body.password || '');
 
     if (Buffer.byteLength(rawPass, 'utf8') > MAX_PASSWORD_BYTES) {
-      return sendHttpJson(res, 400, { error: `La contraseña no puede exceder ${MAX_PASSWORD_BYTES} bytes.` });
+      return sendHttpJson(res, 400, { error: `La contraseña no puede exceder ${MAX_PASSWORD_BYTES} bytes.` }, {}, req);
     }
 
     if (pathname === '/api/register') {
-      if (key.length < 3) return sendHttpJson(res, 400, { error: 'El usuario debe tener al menos 3 caracteres.' });
+      if (key.length < 3) return sendHttpJson(res, 400, { error: 'El usuario debe tener al menos 3 caracteres.' }, {}, req);
       if (rawPass.length < MIN_PASSWORD_LEN) {
-        return sendHttpJson(res, 400, { error: `La contraseña debe tener al menos ${MIN_PASSWORD_LEN} caracteres.` });
+        return sendHttpJson(res, 400, { error: `La contraseña debe tener al menos ${MIN_PASSWORD_LEN} caracteres.` }, {}, req);
       }
       let result;
       try {
         result = await db.registerUser(key, cleanName, rawPass, body.save || {});
       } catch (err) {
-        return sendHttpJson(res, 400, { error: err.message || 'Datos iniciales inválidos.' });
+        return sendHttpJson(res, 400, { error: err.message || 'Datos iniciales inválidos.' }, {}, req);
       }
-      if (!result.ok) return sendHttpJson(res, result.status || 400, { error: result.error });
+      if (!result.ok) return sendHttpJson(res, result.status || 400, { error: result.error }, {}, req);
       logger.info('user_registered', { userId: result.userId, username: result.username });
-      return sendHttpJson(res, 200, { ok: true, username: result.username, token: result.token, gold: result.gold });
+      return sendHttpJson(res, 200, { ok: true, username: result.username, token: result.token, gold: result.gold }, {}, req);
     }
 
     if (pathname === '/api/login') {
-      if (key) {
-        const accRl = accountLoginLimiter.check('acct:' + key);
+      const pairKey = key ? `acct:${key}:${ip}` : '';
+      if (pairKey) {
+        const accRl = accountLoginLimiter.check(pairKey);
         if (!accRl.allowed) {
           logger.warn('account_login_locked', { usernameKey: key, ip });
           return sendHttpJson(
             res,
             429,
-            { error: 'Cuenta temporalmente bloqueada por demasiados intentos. Espera unos minutos.' },
+            { error: 'Cuenta temporalmente bloqueada desde esta red por demasiados intentos. Espera unos minutos.' },
             { 'Retry-After': String(accRl.retryAfterSec) },
             req
           );
@@ -500,6 +501,7 @@ const server = http.createServer(async (req, res) => {
       }
       const result = await db.loginUser(key, rawPass);
       if (!result.ok) return sendHttpJson(res, result.status || 401, { error: result.error }, {}, req);
+      if (pairKey) accountLoginLimiter.reset(pairKey);
       logger.info('user_logged_in', { userId: result.userId, username: result.username });
       return sendHttpJson(res, 200, { ok: true, username: result.username, token: result.token, save: result.save }, {}, req);
     }
@@ -509,61 +511,57 @@ const server = http.createServer(async (req, res) => {
     const ip = getClientIp(req);
     const rl = logoutRateLimiter.check(ip);
     if (!rl.allowed) {
-      return sendHttpJson(res, 429, { error: 'Demasiadas solicitudes.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      return sendHttpJson(res, 429, { error: 'Demasiadas solicitudes.' }, { 'Retry-After': String(rl.retryAfterSec) }, {}, req);
     }
     let body = {};
     try { body = await readJsonBody(req); } catch {}
     const token = extractBearerToken(req, body);
     if (pathname === '/api/logout-all') {
       const session = db.verifySession(token);
-      if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
+      if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' }, {}, req);
       const revoked = db.revokeAllUserSessions(session.user_id);
       const disconnected = disconnectUserSockets(session.user_id, { reason: 'Logged out from all devices' });
       logger.info('user_logged_out_all', { userId: session.user_id, revoked, disconnected });
-      return sendHttpJson(res, 200, { ok: true, revoked, disconnected });
+      return sendHttpJson(res, 200, { ok: true, revoked, disconnected }, {}, req);
     }
     if (token) {
       db.revokeSession(token);
       disconnectUserSockets(null, { onlySessionHash: hashSessionToken(token), reason: 'Logged out' });
     }
-    return sendHttpJson(res, 200, { ok: true });
+    return sendHttpJson(res, 200, { ok: true }, {}, req);
   }
 
   if (req.method === 'GET' && pathname === '/api/account') {
     const ip = getClientIp(req);
     const rl = accountRateLimiter.check(ip);
     if (!rl.allowed) {
-      return sendHttpJson(res, 429, { error: 'Demasiadas consultas de cuenta.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      return sendHttpJson(res, 429, { error: 'Demasiadas consultas de cuenta.' }, { 'Retry-After': String(rl.retryAfterSec) }, {}, req);
     }
     const token = extractBearerToken(req, null);
     const session = db.verifySession(token);
-    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
+    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' }, {}, req);
     const account = db.getAccountOverview(session.user_id, token);
-    if (!account) return sendHttpJson(res, 404, { error: 'Cuenta no encontrada.' });
-    return sendHttpJson(res, 200, { ok: true, account });
+    if (!account) return sendHttpJson(res, 404, { error: 'Cuenta no encontrada.' }, {}, req);
+    return sendHttpJson(res, 200, { ok: true, account }, {}, req);
   }
 
   if (req.method === 'POST' && pathname === '/api/account/profile') {
     const ip = getClientIp(req);
     const rl = accountRateLimiter.check(ip);
     if (!rl.allowed) {
-      return sendHttpJson(res, 429, { error: 'Demasiadas solicitudes.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      return sendHttpJson(res, 429, { error: 'Demasiadas solicitudes.' }, { 'Retry-After': String(rl.retryAfterSec) }, {}, req);
     }
     let body;
     try { body = await readJsonBody(req); } catch (err) {
-      return sendHttpJson(res, err.statusCode || 400, { error: err.message });
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message }, {}, req);
     }
     const token = extractBearerToken(req, body);
     const session = db.verifySession(token);
-    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
+    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' }, {}, req);
 
     const nextFields = {};
     if (typeof body.username === 'string' && body.username.trim()) {
-      if (typeof body.username !== 'string' || typeof body.password !== 'string') {
-      return sendHttpJson(res, 400, { error: 'Usuario y contraseña deben ser texto.' });
-    }
-
-    const cleanName = sanitizeText(body.username, 18);
+      const cleanName = sanitizeText(body.username, 18);
       nextFields.username = cleanName;
       nextFields.usernameKey = normalizeUserKey(cleanName);
     }
@@ -581,9 +579,9 @@ const server = http.createServer(async (req, res) => {
         }
       }
       logger.info('account_profile_updated', { userId: session.user_id, username: updated.username, character: updated.character });
-      return sendHttpJson(res, 200, { ok: true, ...updated });
+      return sendHttpJson(res, 200, { ok: true, ...updated }, {}, req);
     } catch (err) {
-      return sendHttpJson(res, 400, { error: err.message || 'No se pudo actualizar el perfil.' });
+      return sendHttpJson(res, 400, { error: err.message || 'No se pudo actualizar el perfil.' }, {}, req);
     }
   }
 
@@ -591,84 +589,131 @@ const server = http.createServer(async (req, res) => {
     const ip = getClientIp(req);
     const rl = accountSecurityRateLimiter.check(ip);
     if (!rl.allowed) {
-      return sendHttpJson(res, 429, { error: 'Demasiados intentos. Espera un minuto.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      return sendHttpJson(res, 429, { error: 'Demasiados intentos. Espera un minuto.' }, { 'Retry-After': String(rl.retryAfterSec) }, {}, req);
     }
     let body;
     try { body = await readJsonBody(req); } catch (err) {
-      return sendHttpJson(res, err.statusCode || 400, { error: err.message });
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message }, {}, req);
     }
     const token = extractBearerToken(req, body);
     const session = db.verifySession(token);
-    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
+    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' }, {}, req);
 
     if (typeof body.currentPassword !== 'string' || typeof body.newPassword !== 'string') {
-      return sendHttpJson(res, 400, { error: 'Las contraseñas deben ser texto.' });
+      return sendHttpJson(res, 400, { error: 'Las contraseñas deben ser texto.' }, {}, req);
     }
 
     const currentPassword = body.currentPassword;
     const newPassword = body.newPassword;
     if (newPassword.length < MIN_PASSWORD_LEN) {
-      return sendHttpJson(res, 400, { error: `La nueva contraseña debe tener al menos ${MIN_PASSWORD_LEN} caracteres.` });
+      return sendHttpJson(res, 400, { error: `La nueva contraseña debe tener al menos ${MIN_PASSWORD_LEN} caracteres.` }, {}, req);
     }
     if (Buffer.byteLength(newPassword, 'utf8') > MAX_PASSWORD_BYTES || Buffer.byteLength(currentPassword, 'utf8') > MAX_PASSWORD_BYTES) {
-      return sendHttpJson(res, 400, { error: `La contraseña no puede exceder ${MAX_PASSWORD_BYTES} bytes.` });
+      return sendHttpJson(res, 400, { error: `La contraseña no puede exceder ${MAX_PASSWORD_BYTES} bytes.` }, {}, req);
     }
     const result = await db.changePassword(session.user_id, currentPassword, newPassword);
-    if (!result.ok) return sendHttpJson(res, result.status || 400, { error: result.error });
+    if (!result.ok) return sendHttpJson(res, result.status || 400, { error: result.error }, {}, req);
     const disconnected = disconnectUserSockets(session.user_id, { reason: 'Password changed' });
     logger.info('account_password_changed', { userId: session.user_id, revokedOthers: result.revokedOthers, disconnected });
-    return sendHttpJson(res, 200, { ok: true, token: result.token, revokedOthers: result.revokedOthers, disconnected });
+    return sendHttpJson(res, 200, { ok: true, token: result.token, revokedOthers: result.revokedOthers, disconnected }, {}, req);
   }
 
   if (req.method === 'POST' && pathname === '/api/account/delete') {
     const ip = getClientIp(req);
     const rl = accountSecurityRateLimiter.check(ip);
     if (!rl.allowed) {
-      return sendHttpJson(res, 429, { error: 'Demasiados intentos. Espera un minuto.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      return sendHttpJson(res, 429, { error: 'Demasiados intentos. Espera un minuto.' }, { 'Retry-After': String(rl.retryAfterSec) }, {}, req);
     }
     let body;
     try { body = await readJsonBody(req); } catch (err) {
-      return sendHttpJson(res, err.statusCode || 400, { error: err.message });
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message }, {}, req);
     }
     const token = extractBearerToken(req, body);
     const session = db.verifySession(token);
-    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
+    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' }, {}, req);
 
-    const password = String(body.password || '');
+    if (typeof body.password !== 'string') {
+      return sendHttpJson(res, 400, { error: 'La contraseña debe ser texto.' }, {}, req);
+    }
+    const password = body.password;
     if (Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) {
-      return sendHttpJson(res, 400, { error: `La contraseña no puede exceder ${MAX_PASSWORD_BYTES} bytes.` });
+      return sendHttpJson(res, 400, { error: `La contraseña no puede exceder ${MAX_PASSWORD_BYTES} bytes.` }, {}, req);
     }
     const result = await db.deleteAccount(session.user_id, password);
-    if (!result.ok) return sendHttpJson(res, result.status || 400, { error: result.error });
+    if (!result.ok) return sendHttpJson(res, result.status || 400, { error: result.error }, {}, req);
 
     disconnectUserSockets(session.user_id, { reason: 'Account deleted' });
     logger.info('account_deleted', { userId: session.user_id, username: result.username });
-    return sendHttpJson(res, 200, { ok: true });
+    return sendHttpJson(res, 200, { ok: true }, {}, req);
   }
 
   if (req.method === 'POST' && pathname === '/api/save') {
     const ip = getClientIp(req);
     const rl = saveRateLimiter.check(ip);
     if (!rl.allowed) {
-      return sendHttpJson(res, 429, { error: 'Guardado demasiado frecuente.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      return sendHttpJson(res, 429, { error: 'Guardado demasiado frecuente.' }, { 'Retry-After': String(rl.retryAfterSec) }, {}, req);
     }
 
     let body;
     try {
       body = await readJsonBody(req);
     } catch (err) {
-      return sendHttpJson(res, err.statusCode || 400, { error: err.message });
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message }, {}, req);
     }
 
     const token = extractBearerToken(req, body);
     const session = db.verifySession(token);
-    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
+    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' }, {}, req);
     try {
       const saved = db.savePlayerSnapshot(session.user_id, body.save || {});
-      return sendHttpJson(res, 200, { ok: true, gold: saved.gold });
+      return sendHttpJson(res, 200, { ok: true, gold: saved.gold }, {}, req);
     } catch (err) {
       logger.warn('save_failed', { userId: session.user_id, error: err.message });
-      return sendHttpJson(res, 400, { error: 'Datos de guardado inválidos.' });
+      return sendHttpJson(res, 400, { error: 'Datos de guardado inválidos.' }, {}, req);
+    }
+  }
+
+  if (req.method === 'POST' && pathname.startsWith('/api/economy/')) {
+    const ip = getClientIp(req);
+    const rl = guildRateLimiter.check(ip);
+    if (!rl.allowed) {
+      return sendHttpJson(res, 429, { error: 'Demasiadas operaciones de tienda.' }, { 'Retry-After': String(rl.retryAfterSec) }, {}, req);
+    }
+    let body;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message }, {}, req);
+    }
+    const token = extractBearerToken(req, body);
+    const session = db.verifySession(token);
+    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' }, {}, req);
+
+    try {
+      if (pathname === '/api/economy/buy') {
+        const result = db.buyItem(session.user_id, body.itemId, body.qty ?? 1);
+        return sendHttpJson(res, 200, result);
+      }
+      if (pathname === '/api/economy/sell') {
+        const result = db.sellItem(session.user_id, body.itemId, body.qty ?? 1);
+        return sendHttpJson(res, 200, result);
+      }
+      if (pathname === '/api/economy/donate') {
+        const result = db.donateMuseum(session.user_id, body.itemId);
+        return sendHttpJson(res, 200, result);
+      }
+      if (pathname === '/api/economy/outfit') {
+        const result = db.buyOutfit(session.user_id, body.outfitId);
+        return sendHttpJson(res, 200, result);
+      }
+      if (pathname === '/api/economy/reward') {
+        const result = db.applyEconomyReward(session.user_id, body);
+        return sendHttpJson(res, 200, result);
+      }
+      return sendHttpJson(res, 404, { error: 'Ruta de economía no encontrada.' }, {}, req);
+    } catch (err) {
+      const ch = db.getCharacter(session.user_id);
+      return sendHttpJson(res, 400, { error: err.message, gold: ch ? ch.gold : undefined }, {}, req);
     }
   }
 
@@ -676,38 +721,38 @@ const server = http.createServer(async (req, res) => {
     const ip = getClientIp(req);
     const rl = guildRateLimiter.check(ip);
     if (!rl.allowed) {
-      return sendHttpJson(res, 429, { error: 'Demasiadas operaciones de gremio.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      return sendHttpJson(res, 429, { error: 'Demasiadas operaciones de gremio.' }, { 'Retry-After': String(rl.retryAfterSec) }, {}, req);
     }
 
     let body;
     try {
       body = await readJsonBody(req);
     } catch (err) {
-      return sendHttpJson(res, err.statusCode || 400, { error: err.message });
+      return sendHttpJson(res, err.statusCode || 400, { error: err.message }, {}, req);
     }
 
     const token = extractBearerToken(req, body);
     const session = db.verifySession(token);
-    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' });
+    if (!session) return sendHttpJson(res, 401, { error: 'Sesión inválida o expirada.' }, {}, req);
 
     try {
       if (pathname === '/api/guilds/create') {
         const name = sanitizeText(body.name, 28);
         const tag = sanitizeText(body.tag, 5).toUpperCase().replace(/[^A-Z0-9]/g, '');
         if (name.length < 3 || tag.length < 2) {
-          return sendHttpJson(res, 400, { error: 'Nombre (min 3) y etiqueta (2-5 alfanuméricos) requeridos.' });
+          return sendHttpJson(res, 400, { error: 'Nombre (min 3) y etiqueta (2-5 alfanuméricos) requeridos.' }, {}, req);
         }
         const guild = db.createGuild(session.user_id, name, tag);
-        return sendHttpJson(res, 200, { ok: true, guild });
+        return sendHttpJson(res, 200, { ok: true, guild }, {}, req);
       }
       if (pathname === '/api/guilds/deposit') {
         const resTx = db.depositGuildTreasury(session.user_id, body.amount);
-        return sendHttpJson(res, 200, { ok: true, ...resTx });
+        return sendHttpJson(res, 200, { ok: true, ...resTx }, {}, req);
       }
       if (pathname === '/api/guilds/join') {
         const guildKeyOrId = body.guildKey || body.guild_key || body.guildId || body.guild_id;
         if (!guildKeyOrId) {
-          return sendHttpJson(res, 400, { error: 'Debes indicar el gremio al que deseas unirte.' });
+          return sendHttpJson(res, 400, { error: 'Debes indicar el gremio al que deseas unirte.' }, {}, req);
         }
         const guild = db.joinGuild(session.user_id, guildKeyOrId);
         const spec = getGuildStyleSpec(guild.style);
@@ -720,10 +765,10 @@ const server = http.createServer(async (req, res) => {
             pl.dirty = true;
           }
         }
-        return sendHttpJson(res, 200, { ok: true, guild });
+        return sendHttpJson(res, 200, { ok: true, guild }, {}, req);
       }
     } catch (err) {
-      return sendHttpJson(res, 400, { error: err.message });
+      return sendHttpJson(res, 400, { error: err.message }, {}, req);
     }
   }
 

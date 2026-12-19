@@ -1957,6 +1957,102 @@
       "category": "world",
       "hash": "87888d0f",
       "bytes": 361
+    },
+    "catgirl_front": {
+      "url": "/assets/chars/catgirl_front.7023a350.png?v=4",
+      "category": "chars",
+      "hash": "7023a350",
+      "bytes": 8364
+    },
+    "catgirl_idle": {
+      "url": "/assets/chars/catgirl_idle.d18e4cba.png?v=4",
+      "category": "chars",
+      "hash": "d18e4cba",
+      "bytes": 8543
+    },
+    "catgirl_back": {
+      "url": "/assets/chars/catgirl_back.4eba0335.png?v=4",
+      "category": "chars",
+      "hash": "4eba0335",
+      "bytes": 7979
+    },
+    "catgirl_walk": {
+      "url": "/assets/chars/catgirl_walk.07ffe50b.png?v=4",
+      "category": "chars",
+      "hash": "07ffe50b",
+      "bytes": 9225
+    },
+    "catgirl_sit_ground_down": {
+      "url": "/assets/chars/catgirl_sit_ground_down.b3d6990c.png?v=4",
+      "category": "chars",
+      "hash": "b3d6990c",
+      "bytes": 12560
+    },
+    "catgirl_sit_ground": {
+      "url": "/assets/chars/catgirl_sit_ground.c2785ff2.png?v=4",
+      "category": "chars",
+      "hash": "c2785ff2",
+      "bytes": 6266
+    },
+    "catgirl_sit_ground_up": {
+      "url": "/assets/chars/catgirl_sit_ground_up.a5191040.png?v=4",
+      "category": "chars",
+      "hash": "a5191040",
+      "bytes": 12550
+    },
+    "dojo_martial_ext": {
+      "url": "/assets/scenes/dojo_martial_ext.d95460e7.png?v=4",
+      "category": "scenes",
+      "hash": "d95460e7",
+      "bytes": 31142
+    },
+    "dojo_martial_ext_night": {
+      "url": "/assets/scenes/dojo_martial_ext_night.41854070.png?v=4",
+      "category": "scenes",
+      "hash": "41854070",
+      "bytes": 30087
+    },
+    "dojo_martial": {
+      "url": "/assets/scenes/dojo_martial.4735039f.png?v=4",
+      "category": "scenes",
+      "hash": "4735039f",
+      "bytes": 65195
+    },
+    "dojo_swordsmen_ext": {
+      "url": "/assets/scenes/dojo_swordsmen_ext.f5599c50.png?v=4",
+      "category": "scenes",
+      "hash": "f5599c50",
+      "bytes": 37824
+    },
+    "dojo_swordsmen_ext_night": {
+      "url": "/assets/scenes/dojo_swordsmen_ext_night.5385a61c.png?v=4",
+      "category": "scenes",
+      "hash": "5385a61c",
+      "bytes": 33378
+    },
+    "dojo_swordsmen": {
+      "url": "/assets/scenes/dojo_swordsmen.dd5c44e0.png?v=4",
+      "category": "scenes",
+      "hash": "dd5c44e0",
+      "bytes": 77284
+    },
+    "dojo_orthodox_night": {
+      "url": "/assets/scenes/dojo_orthodox_night.8c063d65.png?v=4",
+      "category": "scenes",
+      "hash": "8c063d65",
+      "bytes": 75850
+    },
+    "dojo_martial_night": {
+      "url": "/assets/scenes/dojo_martial_night.ca11a41f.png?v=4",
+      "category": "scenes",
+      "hash": "ca11a41f",
+      "bytes": 72943
+    },
+    "dojo_swordsmen_night": {
+      "url": "/assets/scenes/dojo_swordsmen_night.872b87d8.png?v=4",
+      "category": "scenes",
+      "hash": "872b87d8",
+      "bytes": 68574
     }
   },
   "scenes": [
@@ -1981,6 +2077,12 @@
     "coast",
     "countryside",
     "deep_forest",
+    "dojo_martial_night",
+    "dojo_orthodox_night",
+    "dojo_swordsmen",
+    "dojo_swordsmen_ext",
+    "dojo_swordsmen_ext_night",
+    "dojo_swordsmen_night",
     "forest",
     "forest_glade",
     "harbor_pier",

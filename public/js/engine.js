@@ -308,7 +308,9 @@ function completeQuest(qid) {
   if (game.trackedQuest === qid) game.trackedQuest = game.quests.active[0] || null;
   audio.questDone();
   showFloatingNotice(`✦ Encargo completado: +${q.rewardGold}💰` + (q.rewardItem ? ` + ${ITEMS[q.rewardItem].name}` : ''));
-  saveProgress();
+  syncLocalStorageOnly();
+  if (q.rewardGold > 0) syncEconomy('reward', { kind: 'quest', id: qid }, { flushFirst: true });
+  else saveProgress();
   updateHUD();
   return true;
 }
@@ -708,22 +710,98 @@ function getApiBaseUrl() {
 }
 
 let serverSaveDebounce = null;
+let serverSavePromise = null;
+let economyInFlight = 0;
+
+function flushSaveToServer(snapshot) {
+  const base = getApiBaseUrl();
+  if (!base || !game.accountKey || !game.authToken) return Promise.resolve(null);
+  clearTimeout(serverSaveDebounce);
+  serverSaveDebounce = null;
+  const snap = snapshot || getSaveSnapshot();
+  const p = fetch(base + '/api/save', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + game.authToken },
+    body: JSON.stringify({ save: snap })
+  }).then(r => r.ok ? r.json() : null).then(data => {
+    if (data && economyInFlight === 0 && Number.isFinite(data.gold) && data.gold !== game.gold) {
+      game.gold = data.gold;
+      if (typeof updateHUD === 'function') updateHUD();
+    }
+    return data;
+  }).catch(() => null).finally(() => {
+    if (serverSavePromise === p) serverSavePromise = null;
+  });
+  serverSavePromise = p;
+  return p;
+}
+
 function syncSaveToServer(snapshot) {
   const base = getApiBaseUrl();
   if (!base || !game.accountKey || !game.authToken) return;
   clearTimeout(serverSaveDebounce);
-  serverSaveDebounce = setTimeout(() => {
-    fetch(base + '/api/save', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + game.authToken },
-      body: JSON.stringify({ save: snapshot })
-    }).then(r => r.ok ? r.json() : null).then(data => {
-      if (data && Number.isFinite(data.gold) && data.gold !== game.gold) {
-        game.gold = data.gold;
-        if (typeof updateHUD === 'function') updateHUD();
+  serverSaveDebounce = setTimeout(() => { flushSaveToServer(snapshot); }, 500);
+}
+
+function syncLocalStorageOnly() {
+  const snap = getSaveSnapshot();
+  if (game.accountKey) {
+    const accounts = getAllLocalAccounts();
+    if (accounts[game.accountKey]) {
+      accounts[game.accountKey].save = snap;
+      accounts[game.accountKey].lastSaved = Date.now();
+      writeAllLocalAccounts(accounts);
+    }
+  }
+  try { localStorage.setItem('sendero_faro_exp_v1', JSON.stringify(snap)); } catch (e) {}
+}
+
+let economyQueue = Promise.resolve();
+function syncEconomy(endpoint, payload, { flushFirst = false, preSnap = null, onFail = null } = {}) {
+  const base = getApiBaseUrl();
+  if (!base || !game.accountKey || !game.authToken) return Promise.resolve(null);
+  economyInFlight++;
+  const run = async () => {
+    try {
+      if (preSnap) {
+        clearTimeout(serverSaveDebounce);
+        serverSaveDebounce = null;
+        if (serverSavePromise) await serverSavePromise;
+        await flushSaveToServer(preSnap);
+      } else if (flushFirst || serverSaveDebounce || serverSavePromise) {
+        await (serverSavePromise || flushSaveToServer());
       }
-    }).catch(() => {});
-  }, 500);
+      const r = await fetch(base + '/api/economy/' + endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + game.authToken },
+        body: JSON.stringify(payload || {})
+      });
+      const data = await r.json().catch(() => null);
+      if (r.ok && data && Number.isFinite(data.gold)) {
+        game.gold = data.gold;
+        syncLocalStorageOnly();
+        if (typeof updateHUD === 'function') updateHUD();
+        if (typeof renderNpcModal === 'function' && game.npcOpen) renderNpcModal();
+        return data;
+      }
+      if (data && Number.isFinite(data.gold)) {
+        game.gold = data.gold;
+      }
+      if (typeof onFail === 'function') onFail(data);
+      if (typeof showFloatingNotice === 'function' && data && data.error) showFloatingNotice(data.error);
+      syncLocalStorageOnly();
+      if (typeof updateHUD === 'function') updateHUD();
+      if (typeof renderNpcModal === 'function' && game.npcOpen) renderNpcModal();
+      return null;
+    } catch {
+      return null;
+    } finally {
+      economyInFlight = Math.max(0, economyInFlight - 1);
+    }
+  };
+  const next = economyQueue.then(run, run);
+  economyQueue = next;
+  return next;
 }
 
 function saveProgress() {
@@ -3230,7 +3308,8 @@ function triggerInteract() {
   if (near.kind === 'relic') {
     game.relics.add(near.obj.id);
     game.gold += 30;
-    saveProgress(); updateHUD();
+    syncLocalStorageOnly(); updateHUD();
+    syncEconomy('reward', { kind: 'relic', id: near.obj.id }, { flushFirst: true });
     audio.relic();
     spawnFx(game.player.x, game.player.y, 'gold', 10);
     playPlayerAction('cheer', 1.1);
@@ -3290,7 +3369,9 @@ function handleNodeAction(nd) {
     audio.sleep();
     spawnFx(game.player.x, game.player.y, 'spark', 8);
     showFloatingNotice(`Descansaste hasta el amanecer del Día ${game.day}. ¡Energía al 100%!`);
-    saveProgress(); updateHUD();
+    syncLocalStorageOnly(); updateHUD();
+    if (price > 0) syncEconomy('reward', { kind: 'inn_bed', price }, { flushFirst: true });
+    else saveProgress();
     return;
   }
   if (nd.kind === 'wardrobe') {
@@ -3659,7 +3740,11 @@ function finishCooking() {
     const total = cook.score + heatRatio * 9;
     cook.stars = total >= 22 ? 3 : total >= 15 ? 2 : 1;
     addItem(cook.resultItem, 1);
-    if (cook.stars === 3) { game.gold += 10; showFloatingNotice('★★★ ¡Obra Maestra Chef! (+10 oro bonus)'); }
+    if (cook.stars === 3) {
+      game.gold += 10;
+      showFloatingNotice('★★★ ¡Obra Maestra Chef! (+10 oro bonus)');
+      syncEconomy('reward', { kind: 'cook_bonus' }, { flushFirst: true });
+    }
     audio.questDone();
   }
   game.vitals.energy = Math.max(0, game.vitals.energy - 5);
@@ -3831,7 +3916,17 @@ function renderNpcModal() {
     }).join('') + `</div>`;
     body.querySelectorAll('button[data-buy]').forEach(b => b.addEventListener('click', () => {
       const it = ITEMS[b.dataset.buy];
-      if (game.gold >= it.price) { game.gold -= it.price; addItem(it.id, 1); audio.coin(); renderNpcModal(); }
+      if (game.gold >= it.price) {
+        const preSnap = getSaveSnapshot();
+        game.gold -= it.price;
+        addItem(it.id, 1);
+        audio.coin();
+        syncLocalStorageOnly(); updateHUD(); renderNpcModal();
+        syncEconomy('buy', { itemId: it.id, qty: 1 }, {
+          preSnap,
+          onFail: () => { removeItem(it.id, 1); }
+        });
+      }
     }));
   } else if (currentNpcTab === 'sell') {
     const sellable = Object.entries(game.inv).filter(([id, qty]) => qty > 0 && ITEMS[id] && ITEMS[id].price > 0 && ITEMS[id].cat !== 'tool' && ITEMS[id].cat !== 'quest');
@@ -3852,7 +3947,16 @@ function renderNpcModal() {
       body.querySelectorAll('button[data-sell]').forEach(b => b.addEventListener('click', () => {
         const it = ITEMS[b.dataset.sell];
         const sellP = Math.max(1, Math.round(it.price * 0.75));
-        if (removeItem(it.id, 1)) { game.gold += sellP; audio.coin(); saveProgress(); updateHUD(); renderNpcModal(); }
+        const preSnap = getSaveSnapshot();
+        if (removeItem(it.id, 1)) {
+          game.gold += sellP;
+          audio.coin();
+          syncLocalStorageOnly(); updateHUD(); renderNpcModal();
+          syncEconomy('sell', { itemId: it.id, qty: 1 }, {
+            preSnap,
+            onFail: () => { addItem(it.id, 1); }
+          });
+        }
       }));
     }
   } else if (currentNpcTab === 'museum') {
@@ -3870,9 +3974,17 @@ function renderNpcModal() {
     }).join('') + `</div>`;
     body.querySelectorAll('button[data-donate]').forEach(b => b.addEventListener('click', () => {
       const id = b.dataset.donate;
+      const preSnap = getSaveSnapshot();
       if (!game.museum.includes(id) && removeItem(id, 1)) {
         game.museum.push(id); game.gold += 45;
-        audio.relic(); saveProgress(); updateHUD(); renderNpcModal();
+        audio.relic(); syncLocalStorageOnly(); updateHUD(); renderNpcModal();
+        syncEconomy('donate', { itemId: id }, {
+          preSnap,
+          onFail: () => {
+            game.museum = game.museum.filter(x => x !== id);
+            addItem(id, 1);
+          }
+        });
       }
     }));
   }
@@ -4004,12 +4116,12 @@ function renderMap() {
   const totalZ = Object.keys(SCENES).length, totalR = Object.values(SCENES).filter(s => s.relic).length;
   titleEl.textContent = `Mapa del Valle (${game.visited.size}/${totalZ} zonas · ${game.relics.size}/${totalR} recuerdos${onlineTxt})`;
 
-  const mainOrder = ['west_gate','olive_chapel','vineyard_road','viaduct','west_station','bakery_alley','clock_tower','town_park','dojo_orthodox_ext','town','market','bridge','countryside','forest','ruins','coast','lighthouse','harbor_pier','sea_cove','tidal_causeway','islet_tower'];
+  const mainOrder = ['dojo_martial_ext','west_gate','olive_chapel','vineyard_road','viaduct','west_station','bakery_alley','clock_tower','town_park','dojo_orthodox_ext','town','market','bridge','countryside','forest','ruins','coast','lighthouse','harbor_pier','sea_cove','tidal_causeway','islet_tower'];
   const hillOrder = ['orchard_hill','windy_summit','stone_pass','alpine_lake','observatory','cloud_terrace'];
   const forestOrder = ['deep_forest','waterfall','moss_shrine','canopy_bridge','ancient_hollow','forest_glade'];
   const archOrder = ['arch_courtyard','arch_lantern_lane','arch_bell_square','arch_sea_balcony','arch_hidden_garden'];
   const passOrder = ['pass_gorge','pass_hotspring','pass_hermitage','pass_skybridge','pass_crystal_mine'];
-  const cityOrder = ['city_canal','city_plaza_theater','city_craftsmen','city_citadel_terrace','city_library','city_cistern'];
+  const cityOrder = ['city_canal','city_plaza_theater','city_craftsmen','dojo_swordsmen_ext','city_citadel_terrace','city_library','city_cistern'];
   const depthOrder = ['west_valley_road','market_bazaar_lane','windmill_hill','ruins_sanctum','sea_grotto','waterfall_cavern','hollow_heart'];
   const interiorOrder = ['interior_tavern','interior_shop','interior_fishmarket','interior_workshop','interior_bakery','interior_tailor','interior_station','interior_museum','interior_lighthouse','interior_cabin','interior_herbalist','interior_islet_tower','interior_observatory','interior_theater', 'dojo_orthodox', 'dojo_martial', 'dojo_swordsmen'];
 
@@ -5246,10 +5358,21 @@ function renderWardrobeModal() {
         ownedList.push(id);
         audio.relic();
         showFloatingNotice(`¡Compraste y equipaste ${it.name}!`);
-      } else {
-        audio.blip(true);
-        showFloatingNotice(`Equipaste: ${it.name}`);
+        game.wardrobe.outfit = id;
+        updateHUD(); syncLocalStorageOnly(); net.syncState(true); renderWardrobeModal();
+        syncEconomy('outfit', { outfitId: id }, {
+          flushFirst: true,
+          onFail: () => {
+            const idx = ownedList.indexOf(id);
+            if (idx !== -1) ownedList.splice(idx, 1);
+            game.wardrobe.outfit = 'default';
+            if (typeof renderWardrobeModal === 'function') renderWardrobeModal();
+          }
+        });
+        return;
       }
+      audio.blip(true);
+      showFloatingNotice(`Equipaste: ${it.name}`);
       game.wardrobe.outfit = id;
       updateHUD(); saveProgress(); net.syncState(true); renderWardrobeModal();
     };

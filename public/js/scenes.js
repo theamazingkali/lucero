@@ -276,8 +276,17 @@ function getSceneGroundY(sc, x) {
 
 const SCENES = {
   // === RUTA PRINCIPAL (20 ZONAS DE OESTE A ESTE) ===
+  dojo_martial_ext: {
+    id:'dojo_martial_ext', name:'Fachada del Dojo de Artes Marciales', biome:'town', groundY:59, left:null, right:'west_gate', ambient:'motes',
+    doors:[ { x:56, target:'dojo_martial', spawnX:14, label:'Entrar: Dojo de Artes Marciales' } ],
+    nodes:[ { kind:'bench', x:96, label:'Sentarse en la Banca' } ],
+    spots:[
+      { x:56, label:'Dojo Marcial', title:'Sede del Gremio Marcial', text:'Sede principal de los luchadores a puño limpio. Adentro te esperan el tatami continuo, los makiwaras y los sacos pesados.' },
+      { x:15, label:'Makiwara', title:'Poste Makiwara', text:'Poste de madera envuelto en cuerda para endurecer los nudillos antes de entrar al combate.' }
+    ]
+  },
   west_gate: {
-    id:'west_gate', name:'Portal del Poniente', biome:'countryside', groundY:59, left:null, right:'olive_chapel', ambient:'motes',
+    id:'west_gate', name:'Portal del Poniente', biome:'countryside', groundY:59, left:'dojo_martial_ext', right:'olive_chapel', ambient:'motes',
     doors:[
       { x:30, target:'west_valley_road', spawnX:80, label:'Cruzar el Arco: Calzada de los Cipreses ↑' }
     ],
@@ -615,19 +624,25 @@ const SCENES = {
   },
   dojo_martial: {
     id:'dojo_martial', name:'Dojo de Artes Marciales', biome:'town', interior:true, isDojo:true, dojoGuild:'martial',
-    bgKey:'interior_museum', groundY:59, minX:10, maxX:104, left:null, right:null, ambient:'motes',
-    tatami:{ x1:20, x2:72, accent:'#3f7d58' },
-    doors:[ { x:13, target:'west_gate', spawnX:68, label:'Salir: Portal del Poniente' } ],
+    worldWidth:256, groundY:55, minX:8, maxX:246, left:null, right:null, ambient:'motes',
+    tatamiZone:{ x1:52, x2:236 },
+    doors:[ { x:10, target:'dojo_martial_ext', spawnX:56, label:'Salir: Fachada del Dojo de Artes Marciales' } ],
     nodes:[],
-    spots:[ { x:46, label:'Tatami', title:'Tatami de Artes Marciales', text:'Aquí se entrena y combate siempre a puño limpio: golpes rápidos, patadas y esquives ágiles.' } ]
+    spots:[
+      { x:36, label:'Recepción', title:'Recepción del Dojo de Artes Marciales', text:'Registro de luchadores a puño limpio y vendas de entrenamiento. Pulsa [U] para unirte al Gremio Marcial.' },
+      { x:190, label:'Sacos', title:'Tatami de Entrenamiento', text:'Zona de makiwaras, sacos pesados y combates a puño limpio frente a las gradas.' }
+    ]
   },
   dojo_swordsmen: {
     id:'dojo_swordsmen', name:'Dojo de Espadachines', biome:'town', interior:true, isDojo:true, dojoGuild:'swordsmen',
-    bgKey:'interior_islet_tower', groundY:59, minX:10, maxX:104, left:null, right:null, ambient:'motes',
-    tatami:{ x1:20, x2:72, accent:'#3b6b9c' },
-    doors:[ { x:13, target:'city_craftsmen', spawnX:64, label:'Salir: Calle de los Gremios' } ],
+    worldWidth:256, groundY:55, minX:8, maxX:246, left:null, right:null, ambient:'motes',
+    tatamiZone:{ x1:52, x2:236 },
+    doors:[ { x:10, target:'dojo_swordsmen_ext', spawnX:56, label:'Salir: Fachada del Dojo de Espadachines' } ],
     nodes:[],
-    spots:[ { x:46, label:'Tatami', title:'Tatami de Esgrima', text:'Sala de práctica de esgrima pura con espada de madera. Precisión, alcance y paradas técnicas.' } ]
+    spots:[
+      { x:36, label:'Recepción', title:'Recepción del Dojo de Espadachines', text:'Registro de esgrimistas, pergaminos de técnica y préstamos de espadas de madera. Pulsa [U] para unirte al Gremio de Espadachines.' },
+      { x:140, label:'Tatami', title:'Tatami de Esgrima', text:'Sala noble de práctica de esgrima pura con espada de madera. Precisión, alcance y paradas técnicas.' }
+    ]
   },
   interior_museum: {
     id:'interior_museum', name:'Museo y Archivo de Nicolás', biome:'town', interior:true, groundY:59, minX:10, maxX:102, left:null, right:null, ambient:'motes',
@@ -712,18 +727,26 @@ const SCENES = {
     spots:[ { x:18, label:'Teatro', title:'Escenario al Aire Libre', text:'Aquí se celebran serenatas y lecturas poéticas bajo los faroles cada anochecer.' } ]
   },
   city_craftsmen: {
-    id:'city_craftsmen', name:'Calle de los Gremios', biome:'town', groundY:59, left:'city_plaza_theater', right:'city_citadel_terrace', ambient:'motes',
-    doors:[
-      { x:64, target:'dojo_swordsmen', spawnX:16, label:'Entrar: Dojo de Espadachines' }
-    ],
+    id:'city_craftsmen', name:'Calle de los Gremios', biome:'town', groundY:59, left:'city_plaza_theater', right:'dojo_swordsmen_ext', ambient:'motes',
+    doors:[],
     nodes:[ { kind:'forage', x:76, pool:['copper_ore','iron_ore','herbs','pine_resin'], label:'Sobras de los Talleres' } ],
     spots:[
       { x:48, label:'Relojero', title:'Gremio de Relojeros', text:'Engranajes de latón y péndulos afinados a mano llenan el escaparate del maestro relojero.' },
       { x:92, label:'Alfarero', title:'Taller de Alfarería', text:'Ánforas de barro rojo y jarras esmaltadas secándose bajo el toldo azul.' }
     ]
   },
+  dojo_swordsmen_ext: {
+    id:'dojo_swordsmen_ext', name:'Fachada del Dojo de Espadachines', biome:'town', groundY:59, left:'city_craftsmen', right:'city_citadel_terrace', ambient:'motes',
+    doors:[ { x:56, target:'dojo_swordsmen', spawnX:14, label:'Entrar: Dojo de Espadachines' } ],
+    nodes:[],
+    spots:[
+      { x:56, label:'Dojo Espadachines', title:'Sede del Gremio de Espadachines', text:'Elegante academia de esgrima con fachadas de travertino y estandartes esmeralda. Adentro aguarda el tatami continuo.' },
+      { x:18, label:'Armero', title:'Armero de Práctica', text:'Espadas de madera pulida alineadas bajo la logia arqueada para los duelos de precisión.' },
+      { x:92, label:'Tablón', title:'Tablón del Gremio', text:'Reglamentos de esgrima, horarios de práctica y desafíos anunciados en pergamino.' }
+    ]
+  },
   city_citadel_terrace: {
-    id:'city_citadel_terrace', name:'Balcón de la Alcazaba', biome:'town', groundY:59, left:'city_craftsmen', right:null, maxX:98, ambient:'motes',
+    id:'city_citadel_terrace', name:'Balcón de la Alcazaba', biome:'town', groundY:59, left:'dojo_swordsmen_ext', right:null, maxX:98, ambient:'motes',
     portal:{ x:92, target:'arch_bell_square', spawnX:22, label:'Cruzar Arco: Plazuela del Campanario ↑' },
     relic:{ id:'r_citadel_crest', x:46, y:50, title:'Escudo de la Alcazaba', text:'Un antiguo blasón de bronce con el faro y las olas grabado por los fundadores.' },
     nodes:[
